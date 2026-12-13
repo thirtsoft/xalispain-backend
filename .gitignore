@@ -1,0 +1,48 @@
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# Java
+*.class
+*.log
+hs_err_pid*
+
+# Spring
+spring.log
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Coverage / quality
+coverage/
+.jacoco/
+*.exec
+spotbugsXml.xml
+checkstyle-result.xml
+
+# Local databases / infrastructure
+data/
+postgres-data/
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+frontend/coverage/
+frontend/.cache/
+
+# Temporary
+tmp/
+temp/

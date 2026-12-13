@@ -1,0 +1,78 @@
+spring:
+  application:
+    name: xalispain
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/xalispain?currentSchema=${DB_SCHEMA:xalispain}}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: 30000
+      max-lifetime: 1800000
+
+  jpa:
+    open-in-view: false
+
+    hibernate:
+      ddl-auto: validate
+
+    properties:
+      hibernate:
+        default_schema: ${DB_SCHEMA:xalispain}
+        jdbc:
+          time_zone: UTC
+          batch_size: 25
+
+  flyway:
+    enabled: true
+    create-schemas: true
+    schemas: ${DB_SCHEMA:xalispain}
+    default-schema: ${DB_SCHEMA:xalispain}
+    locations: classpath:db/migration
+
+  mvc:
+    problemdetails:
+      enabled: false
+
+server:
+  port: ${SERVER_PORT:8099}
+
+  servlet:
+    context-path: /api
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+  health:
+    livenessstate:
+      enabled: true
+
+    readinessstate:
+      enabled: true
+
+app:
+  jwt:
+    secret: ${JWT_SECRET}
+    expiration: ${JWT_EXPIRATION:PT24H}
+
+  google:
+    client-id: ${GOOGLE_CLIENT_ID}
+
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:4200}
+
+logging:
+  level:
+    root: INFO
+    com.xalispain: INFO

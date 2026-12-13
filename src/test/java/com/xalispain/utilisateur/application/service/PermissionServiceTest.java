@@ -1,0 +1,38 @@
+package com.xalispain.utilisateur.application.service;
+
+import com.xalispain.utilisateur.application.dto.CreerPermissionRequest;
+import com.xalispain.utilisateur.domain.model.Permission;
+import com.xalispain.utilisateur.infrastructure.persistence.PermissionRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class PermissionServiceTest {
+
+    @Mock
+    private PermissionRepository repo;
+    private PermissionService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new PermissionService(repo);
+    }
+
+    @Test
+    void shouldCreatePermission() {
+        when(repo.existsByCode("PATIENT_LIRE")).thenReturn(false);
+        Permission p = new Permission();
+        p.setCode("PATIENT_LIRE");
+        p.setLibelle("Consulter les patients");
+        when(repo.save(any(Permission.class))).thenReturn(p);
+        var r = service.creer(new CreerPermissionRequest("PATIENT_LIRE", "Consulter les patients"));
+        assertThat(r.code()).isEqualTo("PATIENT_LIRE");
+    }
+}

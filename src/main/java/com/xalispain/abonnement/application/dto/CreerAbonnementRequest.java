@@ -1,0 +1,12 @@
+package com.xalispain.abonnement.application.dto;
+
+import jakarta.validation.constraints.NotNull;
+
+import java.time.LocalDate;
+import java.util.UUID;
+
+public record CreerAbonnementRequest(
+        @NotNull UUID planUuid,
+        @NotNull LocalDate dateDebut
+) {
+}
