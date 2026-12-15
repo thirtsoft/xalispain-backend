@@ -11,7 +11,8 @@ public record AuthenticatedUser(
     UUID utilisateurUuid,
     UUID boulangerieUuid,
     String role,
-    ContexteAction contexte,
+    Contexte contexte,
+    ContexteAction contexteAction,
     Set<String> actions,
     OnboardingStatus onboardingStatus,
     OnboardingStepCode onboardingStep

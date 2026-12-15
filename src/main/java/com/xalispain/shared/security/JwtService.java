@@ -41,6 +41,10 @@ public class JwtService {
                 user.contexte() == null
                     ? null : user.contexte().name()
             )
+            .claim("contexteAction",
+                user.contexteAction() == null
+                    ? null : user.contexteAction().name()
+            )
             .claim("actions", user.actions())
             .claim("onboardingStatus",
                 user.onboardingStatus() == null
@@ -66,7 +70,8 @@ public class JwtService {
         UUID utilisateurUuid = UUID.fromString(claims.getSubject());
         UUID boulangerieUuid = StringUtils.parseUuid(claims.get("boulangerieUuid"));
         String role = claims.get("role", String.class);
-        ContexteAction contexte = parseContexte(claims.get("contexte"));
+        Contexte contexte = parseContexte(claims.get("contexte"));
+        ContexteAction contexteAction = parseContexteAction(claims.get("contexteAction"));
         Set<String> actions = extractActions(claims.get("actions"));
         OnboardingStatus onboardingStatus = parseOnboardingStatus(claims.get("onboardingStatus"));
         OnboardingStepCode onboardingStep = parseOnboardingStep(claims.get("onboardingStep"));
@@ -74,7 +79,10 @@ public class JwtService {
         return new AuthenticatedUser(
             utilisateurUuid,
             boulangerieUuid,
-            role, contexte, actions,
+            role,
+            contexte,
+            contexteAction,
+            actions,
             onboardingStatus,
             onboardingStep
         );
@@ -90,7 +98,14 @@ public class JwtService {
             .collect(Collectors.toUnmodifiableSet());
     }
 
-    private ContexteAction parseContexte(Object value) {
+    private Contexte parseContexte(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return Contexte.valueOf(value.toString());
+    }
+
+    private ContexteAction parseContexteAction(Object value) {
         if (value == null) {
             return null;
         }

@@ -3,10 +3,12 @@ package com.xalispain.utilisateur.application.auth;
 import com.google.api.client.googleapis.auth.oauth2.GoogleIdToken;
 import com.xalispain.onboarding.application.dto.OnboardingResponse;
 import com.xalispain.onboarding.application.service.OnboardingService;
+import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.shared.exception.BusinessException;
 import com.xalispain.shared.exception.ErrorCode;
 import com.xalispain.shared.persistence.RecordStatus;
 import com.xalispain.shared.security.AuthenticatedUser;
+import com.xalispain.shared.security.Contexte;
 import com.xalispain.shared.security.JwtService;
 import com.xalispain.shared.service.CommonService;
 import com.xalispain.shared.utilis.StringUtils;
@@ -192,7 +194,9 @@ public class AuthentificationService {
 
     private LoginResponse construireSession(Utilisateur utilisateur) {
         UUID utilisateurUuid = utilisateur.getUuid();
-        MembreSaas membreSaas = membreSaasRepository.findByUtilisateurUuid(utilisateurUuid)
+
+        MembreSaas membreSaas = membreSaasRepository
+            .findByUtilisateurUuid(utilisateurUuid)
             .filter(MembreSaas::isActif)
             .orElse(null);
 
@@ -200,25 +204,52 @@ public class AuthentificationService {
             return construireSessionSaas(membreSaas);
         }
 
-        List<MembreBoulangerie> membres = membreBoulangerieRepository
-            .findAllByUtilisateurUuidAndStatut(
-                utilisateurUuid, StatutMembre.ACTIF
+        OnboardingResponse onboarding =
+            onboardingService.rechercherParUtilisateurOuNull(utilisateurUuid);
+
+        if (onboarding != null
+            && onboarding.onboardingStatus() == OnboardingStatus.EN_COURS) {
+
+            return construireSessionOnboarding(utilisateurUuid, onboarding);
+        }
+
+        List<MembreBoulangerie> membres =
+            membreBoulangerieRepository.findAllByUtilisateurUuidAndStatut(
+                utilisateurUuid,
+                StatutMembre.ACTIF
             );
 
         if (membres.size() == 1) {
-            return construireSessionBoulangerie(membres.getFirst());
+            return construireSessionBoulangerie(
+                membres.getFirst(),
+                onboarding
+            );
         }
-
-        OnboardingResponse onboarding = onboardingService.rechercherParUtilisateurOuNull(utilisateurUuid);
 
         AuthenticatedUser authenticatedUser = new AuthenticatedUser(
             utilisateurUuid,
-            null, null, null,
+            null,
+            null,
+            null,
+            null,
             Set.of(),
-            onboarding == null
-                ? null : onboarding.onboardingStatus(),
-            onboarding == null
-                ? null : onboarding.currentStep()
+            onboarding == null ? null : onboarding.onboardingStatus(),
+            onboarding == null ? null : onboarding.currentStep()
+        );
+
+        return construireLoginResponse(authenticatedUser);
+    }
+
+    private LoginResponse construireSessionOnboarding(UUID utilisateurUuid, OnboardingResponse onboarding) {
+        AuthenticatedUser authenticatedUser = new AuthenticatedUser(
+            utilisateurUuid,
+            null,
+            null,
+            Contexte.ONBOARDING,
+            null,
+            Set.of(),
+            onboarding.onboardingStatus(),
+            onboarding.currentStep()
         );
 
         return construireLoginResponse(authenticatedUser);
@@ -226,35 +257,45 @@ public class AuthentificationService {
 
     private LoginResponse construireSessionSaas(MembreSaas membreSaas) {
         UUID roleSaasUuid = membreSaas.getRole().getUuid();
+
         Set<String> actions = rechercherActionsSaas(roleSaasUuid);
+
         AuthenticatedUser authenticatedUser = new AuthenticatedUser(
             membreSaas.getUtilisateurUuid(),
             null,
             membreSaas.getRole().getCode(),
+            Contexte.SAAS,
             ContexteAction.SAAS,
-            actions, null, null
+            actions,
+            null,
+            null
         );
 
         return construireLoginResponse(authenticatedUser);
     }
 
-    private LoginResponse construireSessionBoulangerie(MembreBoulangerie membreBoulangerie) {
+    private LoginResponse construireSessionBoulangerie(
+        MembreBoulangerie membreBoulangerie,
+        OnboardingResponse onboarding
+    ) {
         UUID roleBoulangerieUuid = membreBoulangerie.getRole().getUuid();
-        Set<String> actions = rechercherActionsBoulangerie(roleBoulangerieUuid);
-        OnboardingResponse onboarding = onboardingService.rechercherParUtilisateurOuNull(
-            membreBoulangerie.getUtilisateurUuid()
-        );
+
+        Set<String> actions =
+            rechercherActionsBoulangerie(roleBoulangerieUuid);
 
         AuthenticatedUser authenticatedUser = new AuthenticatedUser(
             membreBoulangerie.getUtilisateurUuid(),
             membreBoulangerie.getBoulangerieUuid(),
             membreBoulangerie.getRole().getCode(),
+            Contexte.BOULANGERIE,
             ContexteAction.BOULANGERIE,
             actions,
             onboarding == null
-                ? null : onboarding.onboardingStatus(),
+                ? null
+                : onboarding.onboardingStatus(),
             onboarding == null
-                ? null : onboarding.currentStep()
+                ? null
+                : onboarding.currentStep()
         );
 
         return construireLoginResponse(authenticatedUser);
@@ -273,7 +314,8 @@ public class AuthentificationService {
     }
 
     private Set<String> rechercherActionsBoulangerie(UUID roleBoulangerieUuid) {
-        return roleActionRepository.findAllByRoleBoulangerieUuid(roleBoulangerieUuid)
+        return roleActionRepository
+            .findAllByRoleBoulangerieUuid(roleBoulangerieUuid)
             .stream()
             .map(RoleAction::getActionUuid)
             .map(actionRepository::findByUuid)
@@ -284,14 +326,19 @@ public class AuthentificationService {
             .collect(Collectors.toUnmodifiableSet());
     }
 
-    private LoginResponse construireLoginResponse(AuthenticatedUser authenticatedUser) {
+    private LoginResponse construireLoginResponse(
+        AuthenticatedUser authenticatedUser
+    ) {
         String token = jwtService.generateToken(authenticatedUser);
+
         return new LoginResponse(
-            token, "Bearer",
+            token,
+            "Bearer",
             authenticatedUser.utilisateurUuid(),
             authenticatedUser.boulangerieUuid(),
             authenticatedUser.role(),
             authenticatedUser.contexte(),
+            authenticatedUser.contexteAction(),
             authenticatedUser.actions(),
             authenticatedUser.onboardingStatus(),
             authenticatedUser.onboardingStep()

@@ -3,6 +3,7 @@ package com.xalispain.utilisateur.application.auth.dto;
 
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
+import com.xalispain.shared.security.Contexte;
 import com.xalispain.utilisateur.domain.model.ContexteAction;
 
 import java.util.Set;
@@ -14,7 +15,8 @@ public record LoginResponse(
     UUID utilisateurUuid,
     UUID boulangerieUuid,
     String role,
-    ContexteAction contexte,
+    Contexte contexte,
+    ContexteAction contexteAction,
     Set<String> actions,
     OnboardingStatus onboardingStatus,
     OnboardingStepCode onboardingStep

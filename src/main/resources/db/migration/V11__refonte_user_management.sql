@@ -2,6 +2,7 @@
 -- V11 - REFONTE USER MANAGEMENT
 -- ================================================================
 
+
 -- ================================================================
 -- 1. ROLE BOULANGERIE
 -- ================================================================
@@ -56,8 +57,8 @@ CREATE TABLE role_saas
     id                BIGINT       NOT NULL,
     uuid              UUID         NOT NULL,
     code              VARCHAR(50)  NOT NULL,
-    libelle            VARCHAR(100) NOT NULL,
-    systeme            BOOLEAN      NOT NULL DEFAULT TRUE,
+    libelle           VARCHAR(100) NOT NULL,
+    systeme           BOOLEAN      NOT NULL DEFAULT TRUE,
 
     created_at        TIMESTAMP WITH TIME ZONE NOT NULL,
     updated_at        TIMESTAMP WITH TIME ZONE NOT NULL,
@@ -207,54 +208,63 @@ CREATE INDEX idx_membre_boulangerie_role_uuid
 CREATE INDEX idx_membre_boulangerie_boulangerie_statut
     ON membre_boulangerie (boulangerie_uuid, statut);
 
-
 -- ================================================================
 -- 5. ROLE ACTION
 -- ================================================================
--- Un RoleAction associe une action à un rôle.
--- Le rôle peut être :
---   - un RoleBoulangerie
---   - un RoleSaas
---
--- role_type permet de distinguer les deux.
--- La FK polymorphe n'est volontairement pas créée :
--- PostgreSQL ne permet pas qu'une même colonne référence
--- deux tables différentes.
--- La cohérence role_type / role_uuid est donc gérée par le domaine.
 
 CREATE TABLE role_action
 (
-    id                BIGINT       NOT NULL,
-    uuid              UUID         NOT NULL,
+    id                    BIGINT NOT NULL,
+    uuid                  UUID   NOT NULL,
 
-    role_uuid         UUID         NOT NULL,
-    role_type         VARCHAR(20)  NOT NULL,
-    action_uuid       UUID         NOT NULL,
+    role_boulangerie_uuid UUID,
+    role_saas_uuid        UUID,
+    action_uuid           UUID   NOT NULL,
 
-    created_at        TIMESTAMP WITH TIME ZONE NOT NULL,
-    updated_at        TIMESTAMP WITH TIME ZONE NOT NULL,
-    created_by        UUID,
-    updated_by        UUID,
-    deleted_by        UUID,
-    deleted_at        TIMESTAMP WITH TIME ZONE,
-    record_status     VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE',
-    version           BIGINT       NOT NULL DEFAULT 0,
+    created_at            TIMESTAMP WITH TIME ZONE NOT NULL,
+    updated_at            TIMESTAMP WITH TIME ZONE NOT NULL,
+    created_by            UUID,
+    updated_by            UUID,
+    deleted_by            UUID,
+    deleted_at            TIMESTAMP WITH TIME ZONE,
+    record_status         VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+    version               BIGINT NOT NULL DEFAULT 0,
 
-    CONSTRAINT pk_role_action PRIMARY KEY (id),
-    CONSTRAINT uk_role_action_uuid UNIQUE (uuid),
+    CONSTRAINT pk_role_action
+        PRIMARY KEY (id),
 
-    CONSTRAINT uk_role_action_role_action
-        UNIQUE (role_uuid, role_type, action_uuid),
+    CONSTRAINT uk_role_action_uuid
+        UNIQUE (uuid),
+
+    CONSTRAINT uk_role_action
+        UNIQUE (
+            role_boulangerie_uuid,
+            role_saas_uuid,
+            action_uuid
+        ),
+
+    CONSTRAINT fk_role_action_role_boulangerie
+        FOREIGN KEY (role_boulangerie_uuid)
+        REFERENCES role_boulangerie (uuid),
+
+    CONSTRAINT fk_role_action_role_saas
+        FOREIGN KEY (role_saas_uuid)
+        REFERENCES role_saas (uuid),
 
     CONSTRAINT fk_role_action_action
         FOREIGN KEY (action_uuid)
         REFERENCES action (uuid),
 
-    CONSTRAINT ck_role_action_role_type
+    CONSTRAINT ck_role_action_role
         CHECK (
-            role_type IN (
-                'BOULANGERIE',
-                'SAAS'
+            (
+                role_boulangerie_uuid IS NOT NULL
+                AND role_saas_uuid IS NULL
+            )
+            OR
+            (
+                role_boulangerie_uuid IS NULL
+                AND role_saas_uuid IS NOT NULL
             )
         ),
 
@@ -269,8 +279,11 @@ CREATE TABLE role_action
         )
 );
 
-CREATE INDEX idx_role_action_role
-    ON role_action (role_uuid, role_type);
+CREATE INDEX idx_role_action_role_boulangerie
+    ON role_action (role_boulangerie_uuid);
+
+CREATE INDEX idx_role_action_role_saas
+    ON role_action (role_saas_uuid);
 
 CREATE INDEX idx_role_action_action_uuid
     ON role_action (action_uuid);
@@ -403,6 +416,7 @@ CREATE INDEX idx_invitation_boulangerie_expire_at
 -- 8. MIGRATION DES UTILISATEURS EXISTANTS
 -- ================================================================
 
+
 -- ================================================================
 -- 8.1 Création des rôles boulangerie à partir des anciens rôles
 -- ================================================================
@@ -422,7 +436,13 @@ INSERT INTO role_boulangerie
 )
 SELECT
     nextval('xalispain_sequence'),
-    gen_random_uuid(),
+
+    -- UUID déterministe :
+    -- une combinaison boulangerie + code rôle
+    md5(
+        u.boulangerie_uuid::text || ':ROLE_BOULANGERIE:' || r.code
+    )::uuid,
+
     u.boulangerie_uuid,
     r.code,
     r.libelle,
@@ -467,7 +487,13 @@ INSERT INTO membre_boulangerie
 )
 SELECT
     nextval('xalispain_sequence'),
-    gen_random_uuid(),
+
+    -- UUID déterministe utilisateur + boulangerie
+    md5(
+        u.uuid::text || ':MEMBRE_BOULANGERIE:' ||
+        u.boulangerie_uuid::text
+    )::uuid,
+
     u.uuid,
     u.boulangerie_uuid,
     rb.uuid,
@@ -559,7 +585,12 @@ INSERT INTO membre_saas
 )
 SELECT
     nextval('xalispain_sequence'),
-    gen_random_uuid(),
+
+    -- UUID déterministe utilisateur + rôle SaaS
+    md5(
+        u.uuid::text || ':MEMBRE_SAAS:' || rs.uuid::text
+    )::uuid,
+
     u.uuid,
     rs.uuid,
     TRUE,
@@ -727,8 +758,6 @@ VALUES
 -- ================================================================
 -- 10. ACTIONS SAAS MANAGEMENT
 -- ================================================================
--- Préparées dès maintenant pour permettre à RoleSaas
--- d'utiliser exactement le même mécanisme RoleAction.
 
 INSERT INTO action
 (
@@ -789,13 +818,12 @@ VALUES
 -- ================================================================
 -- 11. ATTRIBUTION DES ACTIONS AUX RÔLES BOULANGERIE
 -- ================================================================
-
 INSERT INTO role_action
 (
     id,
     uuid,
-    role_uuid,
-    role_type,
+    role_boulangerie_uuid,
+    role_saas_uuid,
     action_uuid,
     created_at,
     updated_at,
@@ -804,9 +832,13 @@ INSERT INTO role_action
 )
 SELECT
     nextval('xalispain_sequence'),
-    gen_random_uuid(),
+
+    md5(
+        rb.uuid::text || ':BOULANGERIE:' || a.uuid::text
+    )::uuid,
+
     rb.uuid,
-    'BOULANGERIE',
+    NULL,
     a.uuid,
     CURRENT_TIMESTAMP,
     CURRENT_TIMESTAMP,
@@ -817,217 +849,6 @@ CROSS JOIN action a
 WHERE rb.code = 'GERANT'
   AND a.contexte = 'BOULANGERIE';
 
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_uuid,
-    role_type,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    rb.uuid,
-    'BOULANGERIE',
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_boulangerie rb
-JOIN action a
-    ON a.code IN (
-        'VENTE_CREER',
-        'STOCK_CONSULTER',
-        'CAISSE_OUVRIR'
-    )
-WHERE rb.code = 'CAISSIER';
-
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_type,
-    role_uuid,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    'BOULANGERIE',
-    rb.uuid,
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_boulangerie rb
-JOIN action a
-    ON a.code = 'STOCK_CONSULTER'
-WHERE rb.code = 'BOULANGER';
-
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_uuid,
-    role_type,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    rb.uuid,
-    'BOULANGERIE',
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_boulangerie rb
-JOIN action a
-    ON a.code IN (
-        'RAPPORT_CONSULTER',
-        'STOCK_CONSULTER'
-    )
-WHERE rb.code = 'COMPTABLE';
-
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_uuid,
-    role_type,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    rb.uuid,
-    'BOULANGERIE',
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_boulangerie rb
-CROSS JOIN action a
-WHERE rb.code = 'MANAGER'
-  AND a.contexte = 'BOULANGERIE';
-
-
--- ================================================================
--- 12. ATTRIBUTION DES ACTIONS AUX RÔLES SAAS
--- ================================================================
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_uuid,
-    role_type,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    rs.uuid,
-    'SAAS',
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_saas rs
-CROSS JOIN action a
-WHERE rs.code = 'SUPER_ADMIN_SAAS'
-  AND a.contexte = 'SAAS';
-
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_uuid,
-    role_type,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    rs.uuid,
-    'SAAS',
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_saas rs
-CROSS JOIN action a
-WHERE rs.code = 'ADMIN_SAAS'
-  AND a.contexte = 'SAAS';
-
-
-INSERT INTO role_action
-(
-    id,
-    uuid,
-    role_uuid,
-    role_type,
-    action_uuid,
-    created_at,
-    updated_at,
-    record_status,
-    version
-)
-SELECT
-    nextval('xalispain_sequence'),
-    gen_random_uuid(),
-    rs.uuid,
-    'SAAS',
-    a.uuid,
-    CURRENT_TIMESTAMP,
-    CURRENT_TIMESTAMP,
-    'ACTIVE',
-    0
-FROM role_saas rs
-JOIN action a
-    ON a.code IN (
-        'BOULANGERIE_CONSULTER',
-        'UTILISATEUR_CONSULTER'
-    )
-WHERE rs.code = 'SUPPORT_SAAS';
-
-
 -- ================================================================
 -- 13. SUPPRESSION DE L'ANCIEN MODÈLE
 -- ================================================================
@@ -1036,6 +857,7 @@ ALTER TABLE utilisateur
     DROP CONSTRAINT IF EXISTS fk_utilisateur_role;
 
 DROP INDEX IF EXISTS idx_utilisateur_boulangerie_uuid;
+
 DROP INDEX IF EXISTS idx_utilisateur_role_id;
 
 ALTER TABLE utilisateur
@@ -1043,15 +865,6 @@ ALTER TABLE utilisateur
 
 ALTER TABLE utilisateur
     DROP COLUMN IF EXISTS role_id;
-
-
--- ================================================================
--- 14. INDEX UTILISATEUR
--- ================================================================
-
-CREATE INDEX idx_utilisateur_nom_prenom
-    ON utilisateur (nom, prenom);
-
 
 -- ================================================================
 -- FIN V11
