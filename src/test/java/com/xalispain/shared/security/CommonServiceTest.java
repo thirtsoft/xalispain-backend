@@ -1,8 +1,9 @@
 package com.xalispain.shared.security;
 
-import com.xalispain.shared.service.CommonService;
 import com.xalispain.shared.exception.BusinessException;
 import com.xalispain.shared.exception.ErrorCode;
+import com.xalispain.shared.service.CommonService;
+import com.xalispain.utilisateur.domain.model.ContexteAction;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -16,7 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class CommonServiceTest {
 
-    private final CommonService commonService = new CommonService();
+    private final CommonService commonService =
+        new CommonService();
 
     @AfterEach
     void tearDown() {
@@ -30,47 +32,62 @@ class CommonServiceTest {
         UUID boulangerieUuid = UUID.randomUUID();
 
         AuthenticatedUser user = new AuthenticatedUser(
-                utilisateurUuid,
-                boulangerieUuid,
-                "GERANT",
-                Set.of("PATIENT_READ"),
-                null,
-                null
+            utilisateurUuid,
+            boulangerieUuid,
+            "GERANT",
+            ContexteAction.BOULANGERIE,
+            Set.of("PATIENT_READ"),
+            null,
+            null
         );
 
-        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(user);
+        AuthenticatedPrincipal principal =
+            new AuthenticatedPrincipal(user);
 
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        principal, null, principal.getAuthorities()
-                )
+            new UsernamePasswordAuthenticationToken(
+                principal,
+                null,
+                principal.getAuthorities()
+            )
         );
 
-        assertEquals(utilisateurUuid, commonService.getCurrentUserUuid());
+        assertEquals(
+            utilisateurUuid,
+            commonService.getCurrentUserUuid()
+        );
     }
 
     @Test
     void doitRetournerUuidBoulangerieConnectee() {
+
         UUID utilisateurUuid = UUID.randomUUID();
         UUID boulangerieUuid = UUID.randomUUID();
+
         AuthenticatedUser user = new AuthenticatedUser(
-                utilisateurUuid, boulangerieUuid,
-                "GERANT",
-                Set.of("PATIENT_READ"),
-                null,
-                null
+            utilisateurUuid,
+            boulangerieUuid,
+            "GERANT",
+            ContexteAction.BOULANGERIE,
+            Set.of("PATIENT_READ"),
+            null,
+            null
         );
 
-        AuthenticatedPrincipal principal = new AuthenticatedPrincipal(user);
+        AuthenticatedPrincipal principal =
+            new AuthenticatedPrincipal(user);
+
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        principal, null, principal.getAuthorities()
-                )
+            new UsernamePasswordAuthenticationToken(
+                principal,
+                null,
+                principal.getAuthorities()
+            )
         );
 
         assertEquals(
-                boulangerieUuid,
-                commonService.getCurrentBoulangerieUuid()
+            boulangerieUuid,
+            commonService.getCurrentBoulangerieUuid()
         );
     }
 
@@ -78,28 +95,29 @@ class CommonServiceTest {
     void doitRetournerRoleUtilisateurConnecte() {
 
         AuthenticatedUser user = new AuthenticatedUser(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                "GERANT",
-                Set.of("PATIENT_READ"),
-                null,
-                null
+            UUID.randomUUID(),
+            UUID.randomUUID(),
+            "GERANT",
+            ContexteAction.BOULANGERIE,
+            Set.of("PATIENT_READ"),
+            null,
+            null
         );
 
         AuthenticatedPrincipal principal =
-                new AuthenticatedPrincipal(user);
+            new AuthenticatedPrincipal(user);
 
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        principal,
-                        null,
-                        principal.getAuthorities()
-                )
+            new UsernamePasswordAuthenticationToken(
+                principal,
+                null,
+                principal.getAuthorities()
+            )
         );
 
         assertEquals(
-                "GERANT",
-                commonService.getCurrentRole()
+            "GERANT",
+            commonService.getCurrentRole()
         );
     }
 
@@ -109,14 +127,14 @@ class CommonServiceTest {
         SecurityContextHolder.clearContext();
 
         BusinessException exception =
-                assertThrows(
-                        BusinessException.class,
-                        () -> commonService.getCurrentUserUuid()
-                );
+            assertThrows(
+                BusinessException.class,
+                commonService::getCurrentUserUuid
+            );
 
         assertEquals(
-                ErrorCode.UNAUTHORIZED,
-                exception.getCode()
+            ErrorCode.UNAUTHORIZED,
+            exception.getCode()
         );
     }
 
@@ -124,21 +142,21 @@ class CommonServiceTest {
     void doitRefuserAccesSiPrincipalInvalide() {
 
         SecurityContextHolder.getContext().setAuthentication(
-                new UsernamePasswordAuthenticationToken(
-                        "anonymous",
-                        null
-                )
+            new UsernamePasswordAuthenticationToken(
+                "anonymous",
+                null
+            )
         );
 
         BusinessException exception =
-                assertThrows(
-                        BusinessException.class,
-                        () -> commonService.getCurrentUserUuid()
-                );
+            assertThrows(
+                BusinessException.class,
+                () -> commonService.getCurrentUserUuid()
+            );
 
         assertEquals(
-                ErrorCode.UNAUTHORIZED,
-                exception.getCode()
+            ErrorCode.UNAUTHORIZED,
+            exception.getCode()
         );
     }
 }

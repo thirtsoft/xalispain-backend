@@ -1,134 +1,126 @@
 package com.xalispain.utilisateur.application.service;
 
 import com.xalispain.shared.exception.BusinessException;
+import com.xalispain.shared.exception.ErrorCode;
 import com.xalispain.shared.exception.ResourceNotFoundException;
 import com.xalispain.shared.persistence.RecordStatus;
-import com.xalispain.shared.exception.ErrorCode;
+import com.xalispain.shared.utilis.StringUtils;
 import com.xalispain.utilisateur.application.dto.CreerUtilisateurRequest;
 import com.xalispain.utilisateur.application.dto.ModifierUtilisateurRequest;
 import com.xalispain.utilisateur.application.dto.UtilisateurResponse;
 import com.xalispain.utilisateur.domain.model.ProviderAuthentification;
-import com.xalispain.utilisateur.domain.model.Role;
 import com.xalispain.utilisateur.domain.model.Utilisateur;
-import com.xalispain.utilisateur.infrastructure.persistence.RoleRepository;
 import com.xalispain.utilisateur.infrastructure.persistence.UtilisateurRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
 import java.util.UUID;
 
 @Service
 public class UtilisateurService {
 
     private final UtilisateurRepository users;
-    private final RoleRepository roles;
     private final PasswordEncoder encoder;
 
-    public UtilisateurService(UtilisateurRepository users, RoleRepository roles, PasswordEncoder encoder) {
+    public UtilisateurService(UtilisateurRepository users, PasswordEncoder encoder) {
         this.users = users;
-        this.roles = roles;
         this.encoder = encoder;
     }
 
-    public UtilisateurResponse creer(CreerUtilisateurRequest r) {
-        String email = norm(r.email());
+    public UtilisateurResponse creer(CreerUtilisateurRequest request) {
+        String email = StringUtils.normaliserEmail(request.email());
+        if (email == null) {
+            throw new BusinessException(
+                ErrorCode.VALIDATION_ERROR,
+                "Email obligatoire."
+            );
+        }
+
         if (users.existsByEmailIgnoreCase(email)) {
             throw new BusinessException(ErrorCode.CONFLICT, email);
         }
 
-        Role role = findRole(r.roleUuid());
+        ProviderAuthentification provider = request.providerAuthentification() == null
+            ? ProviderAuthentification.LOCAL : request.providerAuthentification();
 
-        ProviderAuthentification p = r.providerAuthentification() == null
-            ? ProviderAuthentification.LOCAL : r.providerAuthentification();
-
-        if (p == ProviderAuthentification.LOCAL && r.motDePasse() == null) {
-            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "password obligatoire");
+        if (
+            provider == ProviderAuthentification.LOCAL
+                && (request.motDePasse() == null
+                || request.motDePasse().isBlank())
+        ) {
+            throw new BusinessException(ErrorCode.VALIDATION_ERROR, "Mot de passe obligatoire.");
         }
 
-        Utilisateur u = new Utilisateur();
-        u.setBoulangerieUuid(r.boulangerieUuid());
-        u.setRole(role);
-        u.setNom(r.nom().trim());
-        u.setPrenom(r.prenom().trim());
-        u.setEmail(email);
-        u.setProviderAuthentification(p);
-        u.setRecordStatus(RecordStatus.ACTIVE);
+        Utilisateur utilisateur = new Utilisateur();
 
-        if (p == ProviderAuthentification.LOCAL) {
-            u.setMotDePasse(encoder.encode(r.motDePasse()));
+        utilisateur.setNom(request.nom().trim());
+        utilisateur.setPrenom(request.prenom().trim());
+        utilisateur.setEmail(email);
+        utilisateur.setProviderAuthentification(provider);
+        utilisateur.setRecordStatus(RecordStatus.ACTIVE);
+
+        if (provider == ProviderAuthentification.LOCAL) {
+            utilisateur.setMotDePasse(encoder.encode(request.motDePasse()));
         }
 
-        return toResponse(users.save(u));
+        return toResponse(users.save(utilisateur));
     }
 
-    public UtilisateurResponse modifier(UUID id, ModifierUtilisateurRequest r) {
-        Utilisateur u = find(id);
-        String email = norm(r.email());
-        if (users.existsByEmailIgnoreCaseAndUuidNot(email, id)) {
+    public UtilisateurResponse modifier(UUID utilisateurUuid, ModifierUtilisateurRequest request) {
+        Utilisateur utilisateur = find(utilisateurUuid);
+        String email = StringUtils.normaliserEmail(request.email());
+        if (email == null) {
+            throw new BusinessException(
+                ErrorCode.VALIDATION_ERROR,
+                "Email obligatoire."
+            );
+        }
+        if (users.existsByEmailIgnoreCaseAndUuidNot(email, utilisateurUuid)) {
             throw new BusinessException(ErrorCode.CONFLICT, email);
         }
 
-        u.setRole(findRole(r.roleUuid()));
-        u.setNom(r.nom().trim());
-        u.setPrenom(r.prenom().trim());
-        u.setEmail(email);
+        utilisateur.setNom(request.nom().trim());
+        utilisateur.setPrenom(request.prenom().trim());
+        utilisateur.setEmail(email);
 
-        return toResponse(u);
+        if (request.mobile() != null) {
+            utilisateur.setMobile(request.mobile().isBlank()
+                ? null : request.mobile().trim()
+            );
+        }
+
+        return toResponse(utilisateur);
     }
 
-    public UtilisateurResponse rechercherParUuid(UUID id) {
-        return toResponse(find(id));
+    public void rattacherBoulangerie(UUID utilisateurUuid, UUID boulangerieUuid) {
     }
 
-    @Transactional
-    public void rattacherEntreprise(UUID utilisateurUuid, UUID entrepriseUuid) {
-        Utilisateur utilisateur = find(utilisateurUuid);
-        utilisateur.setBoulangerieUuid(entrepriseUuid);
-        users.save(utilisateur);
-    }
-
-    @Transactional
     public void affecterRole(UUID utilisateurUuid, UUID roleUuid) {
+    }
+
+    public UtilisateurResponse rechercherParUuid(UUID utilisateurUuid) {
+        return toResponse(find(utilisateurUuid));
+    }
+
+    public void desactiver(UUID utilisateurUuid) {
         Utilisateur utilisateur = find(utilisateurUuid);
-        utilisateur.setRole(findRole(roleUuid));
+        utilisateur.setRecordStatus(RecordStatus.INACTIVE);
     }
 
-    public void desactiver(UUID id) {
-        find(id).setRecordStatus(RecordStatus.INACTIVE);
+    private Utilisateur find(UUID utilisateurUuid) {
+        return users.findByUuid(utilisateurUuid).orElseThrow(() ->
+            new ResourceNotFoundException("Utilisateur introuvable."));
     }
 
-    private Utilisateur find(UUID id) {
-        return users.findByUuid(id).orElseThrow(() ->
-            new ResourceNotFoundException(
-                "Utilisateur introuvable."
-            ));
-    }
-
-    private Role findRole(UUID id) {
-        return roles.findByUuid(id).orElseThrow(() ->
-            new ResourceNotFoundException(
-                "Rôle introuvable."
-            ));
-    }
-
-    private String norm(String v) {
-        return v.trim().toLowerCase(Locale.ROOT);
-    }
-
-    private UtilisateurResponse toResponse(Utilisateur u) {
+    private UtilisateurResponse toResponse(Utilisateur utilisateur) {
         return new UtilisateurResponse(
-            u.getUuid(),
-            u.getBoulangerieUuid(),
-            u.getRole().getUuid(),
-            u.getRole().getCode(),
-            u.getNom(),
-            u.getPrenom(),
-            u.getEmail(),
-            u.getProviderAuthentification(),
-            u.getRecordStatus()
+            utilisateur.getUuid(),
+            utilisateur.getNom(),
+            utilisateur.getPrenom(),
+            utilisateur.getMobile(),
+            utilisateur.getEmail(),
+            utilisateur.getProviderAuthentification(),
+            utilisateur.getRecordStatus()
         );
     }
-
 }

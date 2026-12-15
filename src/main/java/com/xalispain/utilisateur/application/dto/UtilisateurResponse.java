@@ -7,12 +7,11 @@ import java.util.UUID;
 
 public record UtilisateurResponse(
     UUID uuid,
-    UUID boulangerieUuid,
-    UUID roleUuid,
-    String roleCode,
     String nom,
     String prenom,
+    String mobile,
     String email,
     ProviderAuthentification providerAuthentification,
-    RecordStatus recordStatus) {
+    RecordStatus recordStatus
+) {
 }

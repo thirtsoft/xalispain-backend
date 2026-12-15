@@ -3,6 +3,7 @@ package com.xalispain.shared.security;
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
 import com.xalispain.shared.config.JwtProperties;
+import com.xalispain.utilisateur.domain.model.ContexteAction;
 import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,12 +26,14 @@ class JwtServiceTest {
 
     @BeforeEach
     void setUp() {
-        JwtProperties properties = new JwtProperties(
-            SECRET,
-            Duration.ofHours(24)
-        );
+        JwtProperties properties =
+            new JwtProperties(
+                SECRET,
+                Duration.ofHours(24)
+            );
 
-        SecretKey signingKey = createSigningKey(SECRET);
+        SecretKey signingKey =
+            createSigningKey(SECRET);
 
         jwtService = new JwtService(
             properties,
@@ -48,6 +51,7 @@ class JwtServiceTest {
             utilisateurUuid,
             boulangerieUuid,
             "BOULANGER",
+            ContexteAction.BOULANGERIE,
             Set.of(
                 "PATIENT_READ",
                 "PATIENT_WRITE"
@@ -56,7 +60,8 @@ class JwtServiceTest {
             OnboardingStepCode.CHOIX_ROLE
         );
 
-        String token = jwtService.generateToken(user);
+        String token =
+            jwtService.generateToken(user);
 
         assertThat(token)
             .isNotBlank();
@@ -73,7 +78,10 @@ class JwtServiceTest {
         assertThat(result.role())
             .isEqualTo("BOULANGER");
 
-        assertThat(result.permissions())
+        assertThat(result.contexte())
+            .isEqualTo(ContexteAction.BOULANGERIE);
+
+        assertThat(result.actions())
             .containsExactlyInAnyOrder(
                 "PATIENT_READ",
                 "PATIENT_WRITE"
@@ -89,16 +97,19 @@ class JwtServiceTest {
     @Test
     void doitAccepterUnUtilisateurSansBoulangerieNiRole() {
 
-        UUID utilisateurUuid = UUID.randomUUID();
+        UUID utilisateurUuid =
+            UUID.randomUUID();
 
-        AuthenticatedUser user = new AuthenticatedUser(
-            utilisateurUuid,
-            null,
-            null,
-            Set.of(),
-            OnboardingStatus.EN_COURS,
-            OnboardingStepCode.CHOIX_ROLE
-        );
+        AuthenticatedUser user =
+            new AuthenticatedUser(
+                utilisateurUuid,
+                null,
+                null,
+                null,
+                Set.of(),
+                OnboardingStatus.EN_COURS,
+                OnboardingStepCode.CHOIX_ROLE
+            );
 
         String token =
             jwtService.generateToken(user);
@@ -115,7 +126,10 @@ class JwtServiceTest {
         assertThat(result.role())
             .isNull();
 
-        assertThat(result.permissions())
+        assertThat(result.contexte())
+            .isNull();
+
+        assertThat(result.actions())
             .isEmpty();
 
         assertThat(result.onboardingStatus())
@@ -128,17 +142,22 @@ class JwtServiceTest {
     @Test
     void doitAccepterUnUtilisateurAvecOnboardingTermine() {
 
-        UUID utilisateurUuid = UUID.randomUUID();
-        UUID boulangerieUuid = UUID.randomUUID();
+        UUID utilisateurUuid =
+            UUID.randomUUID();
 
-        AuthenticatedUser user = new AuthenticatedUser(
-            utilisateurUuid,
-            boulangerieUuid,
-            "BOULANGER",
-            Set.of("PATIENT_READ"),
-            OnboardingStatus.TERMINE,
-            OnboardingStepCode.VALIDATION
-        );
+        UUID boulangerieUuid =
+            UUID.randomUUID();
+
+        AuthenticatedUser user =
+            new AuthenticatedUser(
+                utilisateurUuid,
+                boulangerieUuid,
+                "GERANT",
+                ContexteAction.BOULANGERIE,
+                Set.of("PATIENT_READ"),
+                OnboardingStatus.TERMINE,
+                OnboardingStepCode.VALIDATION
+            );
 
         String token =
             jwtService.generateToken(user);
@@ -161,7 +180,9 @@ class JwtServiceTest {
         ).isInstanceOf(Exception.class);
     }
 
-    private static SecretKey createSigningKey(String secret) {
+    private static SecretKey createSigningKey(
+        String secret
+    ) {
         return Keys.hmacShaKeyFor(
             secret.getBytes(StandardCharsets.UTF_8)
         );

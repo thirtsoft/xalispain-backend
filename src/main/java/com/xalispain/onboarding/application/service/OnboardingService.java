@@ -1,47 +1,40 @@
 package com.xalispain.onboarding.application.service;
 
 import com.xalispain.onboarding.application.dto.OnboardingBoulangerieRequest;
-import com.xalispain.onboarding.application.dto.OnboardingPlanRequest;
 import com.xalispain.onboarding.application.dto.OnboardingRecapitulatifFonctionnaliteResponse;
 import com.xalispain.onboarding.application.dto.OnboardingRecapitulatifResponse;
 import com.xalispain.onboarding.application.dto.OnboardingResponse;
-import com.xalispain.onboarding.application.dto.OnboardingRoleRequest;
-import com.xalispain.onboarding.application.external.AbonnementExternalService;
 import com.xalispain.onboarding.application.external.BoulangerieExternalService;
-import com.xalispain.onboarding.application.external.PlanAbonnementExternalService;
 import com.xalispain.onboarding.application.external.RoleExternalService;
 import com.xalispain.onboarding.application.external.UtilisateurExternalService;
 import com.xalispain.onboarding.domain.exception.OnboardingNotFoundException;
 import com.xalispain.onboarding.domain.model.Onboarding;
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
-import com.xalispain.onboarding.domain.model.RoleOnboardingCode;
 import com.xalispain.onboarding.infrastructure.persistence.OnboardingRepository;
 import com.xalispain.shared.exception.BusinessException;
 import com.xalispain.shared.exception.ErrorCode;
 import com.xalispain.shared.service.CommonService;
 import com.xalispain.shared.tenant.BoulangerieContext;
+import com.xalispain.shared.utilis.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 @Service
 public class OnboardingService {
 
-    private static final String ROLE_GERANT = RoleOnboardingCode.GERANT.name();
+    private static final String ROLE_GERANT = "GERANT";
 
     private final OnboardingRepository onboardings;
     private final CommonService commonService;
     private final RoleExternalService roleExternalService;
     private final BoulangerieExternalService boulangerieExternalService;
     private final UtilisateurExternalService utilisateurExternalService;
-    private final PlanAbonnementExternalService planAbonnementExternalService;
-    private final AbonnementExternalService abonnementExternalService;
     private final Clock clock;
 
     public OnboardingService(
@@ -50,8 +43,6 @@ public class OnboardingService {
         RoleExternalService roleExternalService,
         BoulangerieExternalService boulangerieExternalService,
         UtilisateurExternalService utilisateurExternalService,
-        PlanAbonnementExternalService planAbonnementExternalService,
-        AbonnementExternalService abonnementExternalService,
         Clock clock
     ) {
         this.onboardings = onboardings;
@@ -59,11 +50,10 @@ public class OnboardingService {
         this.roleExternalService = roleExternalService;
         this.boulangerieExternalService = boulangerieExternalService;
         this.utilisateurExternalService = utilisateurExternalService;
-        this.planAbonnementExternalService = planAbonnementExternalService;
-        this.abonnementExternalService = abonnementExternalService;
         this.clock = clock;
     }
 
+    @Transactional
     public OnboardingResponse creer(UUID utilisateurUuid) {
         return onboardings.findByUtilisateurUuid(utilisateurUuid)
             .map(this::toResponse)
@@ -77,7 +67,7 @@ public class OnboardingService {
                 onboarding.setStartedAt(now);
                 onboarding.setLastActivityAt(now);
 
-                return toResponse(onboardings.saveAndFlush(onboarding));
+                return toResponse(onboardings.save(onboarding));
             });
     }
 
@@ -88,7 +78,6 @@ public class OnboardingService {
     @Transactional
     public OnboardingResponse mettreAJourEtape(UUID utilisateurUuid, OnboardingStepCode stepCode) {
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
-
         if (onboarding.getOnboardingStatus() == OnboardingStatus.TERMINE) {
             return toResponse(onboarding);
         }
@@ -112,9 +101,7 @@ public class OnboardingService {
     @Transactional
     public OnboardingResponse terminer(UUID utilisateurUuid, UUID boulangerieUuid) {
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
-
         Instant now = Instant.now(clock);
-
         onboarding.setBoulangerieUuid(boulangerieUuid);
         onboarding.setOnboardingStatus(OnboardingStatus.TERMINE);
         onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
@@ -160,14 +147,15 @@ public class OnboardingService {
     }
 
     @Transactional
-    public OnboardingResponse choisirRole(OnboardingRoleRequest request) {
+    public OnboardingResponse choisirRole(UUID roleUuid) {
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
 
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
 
         verifierOnboardingModifiable(onboarding);
 
-        RoleExternalService.RoleOnboardingInfo role = roleExternalService.rechercherRoleDisponible(request.roleUuid());
+        RoleExternalService.RoleOnboardingInfo role =
+            roleExternalService.rechercherRoleDisponible(roleUuid);
 
         if (role == null) {
             throw new BusinessException(
@@ -199,74 +187,12 @@ public class OnboardingService {
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
         verifierOnboardingModifiable(onboarding);
-        if (onboarding.getRoleUuid() == null) {
-            throw new BusinessException(
-                ErrorCode.BUSINESS_ERROR,
-                "Le profil professionnel doit être sélectionné avant les informations de la boulangerie."
-            );
-        }
-
-        RoleExternalService.RoleOnboardingInfo role = roleExternalService.rechercherRoleDisponible(
-            onboarding.getRoleUuid()
-        );
-
-        if (role == null) {
-            throw new BusinessException(
-                ErrorCode.RESOURCE_NOT_FOUND,
-                "Le rôle sélectionné est introuvable."
-            );
-        }
-
-        onboarding.setNomBoulangerie(normaliserNullable(request.nom()));
-        onboarding.setTelephoneBoulangerie(normaliserNullable(request.telephone()));
-        onboarding.setEmailBoulangerie(normaliserNullable(request.email()));
-        onboarding.setAdresseBoulangerie(normaliserNullable(request.adresse()));
-
-        onboarding.setCurrentStep(OnboardingStepCode.CHOIX_PLAN);
-        onboarding.setOnboardingStatus(OnboardingStatus.EN_COURS);
-        onboarding.setLastActivityAt(Instant.now(clock));
-        onboarding.setCompletedAt(null);
-        onboarding.setErrorCode(null);
-        onboarding.setErrorMessage(null);
-
-        return toResponse(onboarding);
-    }
-
-    @Transactional
-    public OnboardingResponse choisirPlan(OnboardingPlanRequest request) {
-        UUID utilisateurUuid = commonService.getCurrentUserUuid();
-
-        Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
-
-        verifierOnboardingModifiable(onboarding);
-
-        if (onboarding.getRoleUuid() == null) {
-            throw new BusinessException(
-                ErrorCode.BUSINESS_ERROR,
-                "Le profil professionnel doit être sélectionné avant la formule d'abonnement."
-            );
-        }
-
-        if (isBlank(onboarding.getNomBoulangerie()) || isBlank(onboarding.getTelephoneBoulangerie())) {
-            throw new BusinessException(
-                ErrorCode.BUSINESS_ERROR,
-                "Les informations de la boulangerie doivent être renseignées avant la formule d'abonnement."
-            );
-        }
-
-        PlanAbonnementExternalService.PlanOnboardingInfo plan = planAbonnementExternalService.rechercherPlanDisponible(
-            request.planUuid()
-        );
-
-        if (plan == null) {
-            throw new BusinessException(
-                ErrorCode.RESOURCE_NOT_FOUND,
-                "La formule sélectionnée n'est pas disponible."
-            );
-        }
-
-        onboarding.setPlanUuid(plan.uuid());
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+        verifierRoleSelectionne(onboarding);
+        onboarding.setNomBoulangerie(StringUtils.normaliserNullable(request.nom()));
+        onboarding.setTelephoneBoulangerie(StringUtils.normaliserNullable(request.telephone()));
+        onboarding.setEmailBoulangerie(StringUtils.normaliserNullable(request.email()));
+        onboarding.setAdresseBoulangerie(StringUtils.normaliserNullable(request.adresse()));
+        onboarding.setCurrentStep(OnboardingStepCode.PRODUITS_ET_CAISSE);
         onboarding.setOnboardingStatus(OnboardingStatus.EN_COURS);
         onboarding.setLastActivityAt(Instant.now(clock));
         onboarding.setCompletedAt(null);
@@ -278,75 +204,9 @@ public class OnboardingService {
 
     public OnboardingRecapitulatifResponse rechercherRecapitulatif() {
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
-
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
-
         verifierOnboardingModifiable(onboarding);
         verifierDonneesCompletesPourRecapitulatif(onboarding);
-
-        RoleExternalService.RoleOnboardingInfo role = roleExternalService.rechercherRoleDisponible(
-            onboarding.getRoleUuid()
-        );
-
-        if (role == null) {
-            throw new BusinessException(
-                ErrorCode.RESOURCE_NOT_FOUND,
-                "Le rôle sélectionné est introuvable."
-            );
-        }
-
-        PlanAbonnementExternalService.PlanOnboardingInfo plan =
-            planAbonnementExternalService.rechercherPlanDisponible(
-                onboarding.getPlanUuid()
-            );
-
-        if (plan == null) {
-            throw new BusinessException(
-                ErrorCode.RESOURCE_NOT_FOUND,
-                "La formule sélectionnée est introuvable."
-            );
-        }
-
-        List<OnboardingRecapitulatifFonctionnaliteResponse> fonctionnalites =
-            planAbonnementExternalService
-                .rechercherFonctionnalites(plan.uuid())
-                .stream()
-                .map(fonctionnalite ->
-                    new OnboardingRecapitulatifFonctionnaliteResponse(
-                        fonctionnalite.uuid(),
-                        fonctionnalite.code(),
-                        fonctionnalite.nom(),
-                        fonctionnalite.description()
-                    )
-                )
-                .toList();
-
-        return new OnboardingRecapitulatifResponse(
-            role.uuid(),
-            role.code(),
-            role.libelle(),
-            onboarding.getNomBoulangerie(),
-            onboarding.getTelephoneBoulangerie(),
-            onboarding.getEmailBoulangerie(),
-            onboarding.getAdresseBoulangerie(),
-            plan.uuid(),
-            plan.code(),
-            plan.nom(),
-            plan.prixMensuel(),
-            plan.nombreUtilisateursMax(),
-            fonctionnalites
-        );
-    }
-
-    @Transactional
-    public OnboardingResponse finaliserOnboarding() {
-        UUID utilisateurUuid = commonService.getCurrentUserUuid();
-
-        Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
-
-        verifierOnboardingModifiable(onboarding);
-        verifierDonneesCompletesPourFinalisation(onboarding);
-
         RoleExternalService.RoleOnboardingInfo role =
             roleExternalService.rechercherRoleDisponible(
                 onboarding.getRoleUuid()
@@ -359,22 +219,52 @@ public class OnboardingService {
             );
         }
 
-        PlanAbonnementExternalService.PlanOnboardingInfo plan =
-            planAbonnementExternalService.rechercherPlanDisponible(
-                onboarding.getPlanUuid()
+        /*
+         * Le plan n'est volontairement pas présent dans l'onboarding.
+         *
+         * L'utilisateur bénéficie d'abord d'un essai gratuit.
+         * Le choix de la formule intervient ensuite dans le domaine
+         * Abonnement.
+         *
+         * Les fonctionnalités affichées ici pourront être enrichies
+         * avec les produits, la caisse et le stock lorsque leurs
+         * services d'onboarding seront branchés.
+         */
+        List<OnboardingRecapitulatifFonctionnaliteResponse> fonctionnalites =
+            List.of();
+
+        return new OnboardingRecapitulatifResponse(
+            role.uuid(),
+            role.code(),
+            role.libelle(),
+            onboarding.getNomBoulangerie(),
+            onboarding.getTelephoneBoulangerie(),
+            onboarding.getEmailBoulangerie(),
+            onboarding.getAdresseBoulangerie(),
+            fonctionnalites
+        );
+    }
+
+    @Transactional
+    public OnboardingResponse finaliserOnboarding() {
+        UUID utilisateurUuid = commonService.getCurrentUserUuid();
+        Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
+        verifierOnboardingModifiable(onboarding);
+        verifierDonneesCompletesPourFinalisation(onboarding);
+        RoleExternalService.RoleOnboardingInfo role =
+            roleExternalService.rechercherRoleDisponible(
+                onboarding.getRoleUuid()
             );
 
-        if (plan == null) {
+        if (role == null) {
             throw new BusinessException(
                 ErrorCode.RESOURCE_NOT_FOUND,
-                "La formule sélectionnée est introuvable."
+                "Le rôle sélectionné est introuvable."
             );
         }
 
         String typeBoulangerie = determinerTypeBoulangerie(role.code());
-
         UUID boulangerieUuid = onboarding.getBoulangerieUuid();
-
         if (boulangerieUuid == null) {
             BoulangerieExternalService.BoulangerieOnboardingInfo boulangerie =
                 boulangerieExternalService.creer(
@@ -392,21 +282,21 @@ public class OnboardingService {
         try {
             BoulangerieContext.setBoulangerieUuid(boulangerieUuid);
 
-            utilisateurExternalService.rattacherBoulangerie(
-                utilisateurUuid,
-                boulangerieUuid
-            );
+            utilisateurExternalService.rattacherBoulangerie(utilisateurUuid, boulangerieUuid);
+            utilisateurExternalService.affecterRole(utilisateurUuid, role.uuid());
 
-            utilisateurExternalService.affecterRole(
-                utilisateurUuid,
-                role.uuid()
-            );
+            /*
+             * Aucun plan n'est demandé ici.
+             *
+             * La boulangerie démarre automatiquement avec l'essai gratuit.
+             * Le domaine Abonnement déterminera la durée de l'essai
+             * et son cycle de vie.
+             */
+//            abonnementExternalService.creerEssai(
+//                boulangerieUuid,
+//                LocalDate.now(clock)
+//            );
 
-            abonnementExternalService.creerEssai(
-                boulangerieUuid,
-                plan.uuid(),
-                LocalDate.now(clock)
-            );
         } finally {
             BoulangerieContext.clear();
         }
@@ -439,42 +329,34 @@ public class OnboardingService {
         }
     }
 
-    private void verifierDonneesCompletesPourRecapitulatif(
-        Onboarding onboarding
-    ) {
-        if (onboarding.getRoleUuid() == null) {
-            throw new BusinessException(
-                ErrorCode.BUSINESS_ERROR,
-                "Le profil professionnel n'a pas été sélectionné."
-            );
-        }
-
-        if (isBlank(onboarding.getNomBoulangerie())) {
+    private void verifierDonneesCompletesPourRecapitulatif(Onboarding onboarding) {
+        verifierRoleSelectionne(onboarding);
+        if (StringUtils.isBlank(onboarding.getNomBoulangerie())) {
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
                 "Le nom de la boulangerie est obligatoire."
             );
         }
 
-        if (isBlank(onboarding.getTelephoneBoulangerie())) {
+        if (StringUtils.isBlank(onboarding.getTelephoneBoulangerie())) {
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
                 "Le téléphone professionnel est obligatoire."
             );
         }
-
-        if (onboarding.getPlanUuid() == null) {
-            throw new BusinessException(
-                ErrorCode.BUSINESS_ERROR,
-                "La formule n'a pas été sélectionnée."
-            );
-        }
     }
 
-    private void verifierDonneesCompletesPourFinalisation(
-        Onboarding onboarding
-    ) {
+    private void verifierDonneesCompletesPourFinalisation(Onboarding onboarding) {
         verifierDonneesCompletesPourRecapitulatif(onboarding);
+    }
+
+    private void verifierRoleSelectionne(Onboarding onboarding) {
+        if (onboarding.getRoleUuid() == null) {
+            throw new BusinessException(
+                ErrorCode.BUSINESS_ERROR,
+                "Le profil professionnel n'a pas été sélectionné."
+            );
+        }
     }
 
     private boolean isRoleOnboardingAutorise(String roleCode) {
@@ -494,7 +376,15 @@ public class OnboardingService {
 
     private Onboarding trouverParUtilisateur(UUID utilisateurUuid) {
         return onboardings.findByUtilisateurUuid(utilisateurUuid)
-            .orElseThrow(() -> new OnboardingNotFoundException(utilisateurUuid));
+            .orElseThrow(
+                () -> new OnboardingNotFoundException(utilisateurUuid)
+            );
+    }
+
+    public OnboardingResponse rechercherParUtilisateurOuNull(UUID utilisateurUuid) {
+        return onboardings.findByUtilisateurUuid(utilisateurUuid)
+            .map(this::toResponse)
+            .orElse(null);
     }
 
     private OnboardingResponse toResponse(Onboarding onboarding) {
@@ -507,7 +397,6 @@ public class OnboardingService {
             onboarding.getTelephoneBoulangerie(),
             onboarding.getEmailBoulangerie(),
             onboarding.getAdresseBoulangerie(),
-            onboarding.getPlanUuid(),
             onboarding.getOnboardingStatus(),
             onboarding.getCurrentStep(),
             onboarding.getStartedAt(),
@@ -516,18 +405,5 @@ public class OnboardingService {
             onboarding.getErrorCode(),
             onboarding.getErrorMessage()
         );
-    }
-
-    private String normaliserNullable(String value) {
-        if (value == null) {
-            return null;
-        }
-
-        String normalized = value.trim();
-        return normalized.isBlank() ? null : normalized;
-    }
-
-    private boolean isBlank(String value) {
-        return value == null || value.isBlank();
     }
 }

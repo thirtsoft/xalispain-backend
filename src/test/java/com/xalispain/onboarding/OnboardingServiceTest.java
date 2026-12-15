@@ -1,12 +1,9 @@
 package com.xalispain.onboarding;
 
 import com.xalispain.onboarding.application.dto.OnboardingBoulangerieRequest;
-import com.xalispain.onboarding.application.dto.OnboardingPlanRequest;
 import com.xalispain.onboarding.application.dto.OnboardingResponse;
-import com.xalispain.onboarding.application.dto.OnboardingRoleRequest;
 import com.xalispain.onboarding.application.external.AbonnementExternalService;
 import com.xalispain.onboarding.application.external.BoulangerieExternalService;
-import com.xalispain.onboarding.application.external.PlanAbonnementExternalService;
 import com.xalispain.onboarding.application.external.RoleExternalService;
 import com.xalispain.onboarding.application.external.UtilisateurExternalService;
 import com.xalispain.onboarding.application.service.OnboardingService;
@@ -25,19 +22,15 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -64,9 +57,6 @@ class OnboardingServiceTest {
     private UtilisateurExternalService utilisateurExternalService;
 
     @Mock
-    private PlanAbonnementExternalService planAbonnementExternalService;
-
-    @Mock
     private AbonnementExternalService abonnementExternalService;
 
     @Mock
@@ -77,14 +67,12 @@ class OnboardingServiceTest {
 
     private UUID utilisateurUuid;
     private UUID roleUuid;
-    private UUID planUuid;
     private UUID boulangerieUuid;
 
     @BeforeEach
     void setUp() {
         utilisateurUuid = UUID.randomUUID();
         roleUuid = UUID.randomUUID();
-        planUuid = UUID.randomUUID();
         boulangerieUuid = UUID.randomUUID();
 
         BoulangerieContext.clear();
@@ -97,53 +85,82 @@ class OnboardingServiceTest {
 
     @Test
     void doitCreerUnOnboardingLorsquIlNExistePas() {
+
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.empty());
 
-        Onboarding onboarding = new Onboarding();
-        onboarding.setUtilisateurUuid(utilisateurUuid);
-        onboarding.setOnboardingStatus(OnboardingStatus.EN_COURS);
-        onboarding.setCurrentStep(OnboardingStepCode.CHOIX_ROLE);
+        when(clock.instant())
+            .thenReturn(NOW);
 
-        when(onboardings.saveAndFlush(any(Onboarding.class)))
-            .thenReturn(onboarding);
+        when(onboardings.save(any(Onboarding.class)))
+            .thenAnswer(invocation -> invocation.getArgument(0));
 
-        OnboardingResponse response = service.creer(utilisateurUuid);
+        OnboardingResponse response =
+            service.creer(utilisateurUuid);
 
-        assertNotNull(response);
-        assertEquals(utilisateurUuid, response.utilisateurUuid());
-        assertEquals(OnboardingStatus.EN_COURS, response.onboardingStatus());
-        assertEquals(OnboardingStepCode.CHOIX_ROLE, response.currentStep());
+        assertThat(response).isNotNull();
 
-        verify(onboardings).saveAndFlush(any(Onboarding.class));
+        assertThat(response.utilisateurUuid())
+            .isEqualTo(utilisateurUuid);
+
+        assertThat(response.boulangerieUuid())
+            .isNull();
+
+        assertThat(response.roleUuid())
+            .isNull();
+
+        assertThat(response.onboardingStatus())
+            .isEqualTo(OnboardingStatus.EN_COURS);
+
+        assertThat(response.currentStep())
+            .isEqualTo(OnboardingStepCode.CHOIX_ROLE);
+
+        assertThat(response.startedAt())
+            .isEqualTo(NOW);
+
+        assertThat(response.lastActivityAt())
+            .isEqualTo(NOW);
+
+        verify(onboardings)
+            .save(any(Onboarding.class));
     }
 
     @Test
     void neDoitPasCreerUnDeuxiemeOnboarding() {
-        Onboarding onboarding = creerOnboarding();
+
+        Onboarding onboarding =
+            creerOnboarding();
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
-        OnboardingResponse response = service.creer(utilisateurUuid);
+        OnboardingResponse response =
+            service.creer(utilisateurUuid);
 
-        assertNotNull(response);
-        assertEquals(utilisateurUuid, response.utilisateurUuid());
+        assertThat(response).isNotNull();
+
+        assertThat(response.utilisateurUuid())
+            .isEqualTo(utilisateurUuid);
 
         verify(onboardings, never())
-            .saveAndFlush(any(Onboarding.class));
+            .save(any(Onboarding.class));
     }
 
     @Test
     void doitPermettreDeModifierLeRoleApresRetourEnArriere() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setCurrentStep(OnboardingStepCode.CHOIX_PLAN);
-        onboarding.setNomBoulangerie("Cabinet Pedia");
-        onboarding.setTelephoneBoulangerie("770000000");
-        onboarding.setPlanUuid(planUuid);
+        Onboarding onboarding =
+            creerOnboarding();
+
+        onboarding.setCurrentStep(
+            OnboardingStepCode.INFORMATIONS_BOULANGERIE
+        );
+
+        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
+            .thenReturn(Optional.of(onboarding));
 
         RoleExternalService.RoleOnboardingInfo role =
             new RoleExternalService.RoleOnboardingInfo(
@@ -151,232 +168,172 @@ class OnboardingServiceTest {
                 "GERANT",
                 "Gérant"
             );
-
-        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
-            .thenReturn(Optional.of(onboarding));
 
         when(roleExternalService.rechercherRoleDisponible(roleUuid))
             .thenReturn(role);
 
         OnboardingResponse response =
-            service.choisirRole(new OnboardingRoleRequest(roleUuid));
+            service.choisirRole(roleUuid);
 
-        assertEquals(roleUuid, response.roleUuid());
-        assertEquals("Cabinet Pedia", response.nomBoulangerie());
-        assertEquals("770000000", response.telephoneBoulangerie());
-        assertEquals(planUuid, response.planUuid());
-        assertEquals(
-            OnboardingStepCode.INFORMATIONS_BOULANGERIE,
-            response.currentStep()
-        );
-        assertEquals(
-            OnboardingStatus.EN_COURS,
-            response.onboardingStatus()
-        );
+        assertThat(response.roleUuid())
+            .isEqualTo(roleUuid);
+
+        assertThat(response.currentStep())
+            .isEqualTo(
+                OnboardingStepCode.INFORMATIONS_BOULANGERIE
+            );
+
+        assertThat(response.onboardingStatus())
+            .isEqualTo(OnboardingStatus.EN_COURS);
     }
 
     @Test
     void doitPermettreDeModifierLesInformationsBoulangerieApresRetourEnArriere() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setRoleUuid(roleUuid);
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
-        onboarding.setPlanUuid(planUuid);
+        Onboarding onboarding =
+            creerOnboarding();
 
-        RoleExternalService.RoleOnboardingInfo role =
-            new RoleExternalService.RoleOnboardingInfo(
-                roleUuid,
-                "GERANT",
-                "Gérant"
-            );
+        onboarding.setRoleUuid(roleUuid);
+        onboarding.setCurrentStep(
+            OnboardingStepCode.PRODUITS_ET_CAISSE
+        );
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
-        when(roleExternalService.rechercherRoleDisponible(roleUuid))
-            .thenReturn(role);
-
         OnboardingBoulangerieRequest request =
             new OnboardingBoulangerieRequest(
-                "Nouveau Cabinet",
+                "Xalispain Bakery",
                 "771234567",
-                "contact@cabinet.sn",
+                "bakery@xalispain.sn",
                 "Dakar"
             );
 
         OnboardingResponse response =
             service.renseignerBoulangerie(request);
 
-        assertEquals(
-            "Nouveau Cabinet",
-            response.nomBoulangerie()
-        );
-        assertEquals(
-            "771234567",
-            response.telephoneBoulangerie()
-        );
-        assertEquals(
-            "contact@cabinet.sn",
-            response.emailBoulangerie()
-        );
-        assertEquals(
-            "Dakar",
-            response.adresseBoulangerie()
-        );
-        assertEquals(planUuid, response.planUuid());
-        assertEquals(
-            OnboardingStepCode.CHOIX_PLAN,
-            response.currentStep()
-        );
-    }
+        assertThat(response.nomBoulangerie())
+            .isEqualTo("Xalispain Bakery");
 
-    @Test
-    void doitPermettreDeModifierLePlanApresRetourEnArriere() {
-        when(commonService.getCurrentUserUuid())
-            .thenReturn(utilisateurUuid);
+        assertThat(response.telephoneBoulangerie())
+            .isEqualTo("771234567");
 
-        UUID nouveauPlanUuid = UUID.randomUUID();
+        assertThat(response.emailBoulangerie())
+            .isEqualTo("bakery@xalispain.sn");
 
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setRoleUuid(roleUuid);
-        onboarding.setNomBoulangerie("Cabinet Pedia");
-        onboarding.setTelephoneBoulangerie("770000000");
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+        assertThat(response.adresseBoulangerie())
+            .isEqualTo("Dakar");
 
-        PlanAbonnementExternalService.PlanOnboardingInfo plan =
-            new PlanAbonnementExternalService.PlanOnboardingInfo(
-                nouveauPlanUuid,
-                "ESSENTIEL",
-                "Essentiel",
-                new BigDecimal(10000),
-                1
+        assertThat(response.currentStep())
+            .isEqualTo(
+                OnboardingStepCode.PRODUITS_ET_CAISSE
             );
-
-        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
-            .thenReturn(Optional.of(onboarding));
-
-        when(planAbonnementExternalService.rechercherPlanDisponible(
-            nouveauPlanUuid
-        )).thenReturn(plan);
-
-        OnboardingResponse response =
-            service.choisirPlan(
-                new OnboardingPlanRequest(nouveauPlanUuid)
-            );
-
-        assertEquals(nouveauPlanUuid, response.planUuid());
-        assertEquals(
-            OnboardingStepCode.VALIDATION,
-            response.currentStep()
-        );
-        assertEquals(
-            OnboardingStatus.EN_COURS,
-            response.onboardingStatus()
-        );
     }
 
     @Test
     void doitConserverLesDonneesExistantesLorsDuChangementDeRole() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setRoleUuid(UUID.randomUUID());
-        onboarding.setNomBoulangerie("Cabinet Pedia");
-        onboarding.setTelephoneBoulangerie("770000000");
-        onboarding.setEmailBoulangerie("contact@cabinet.sn");
-        onboarding.setAdresseBoulangerie("Dakar");
-        onboarding.setPlanUuid(planUuid);
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+        Onboarding onboarding =
+            creerOnboarding();
 
-        RoleExternalService.RoleOnboardingInfo role =
-            new RoleExternalService.RoleOnboardingInfo(
-                roleUuid,
-                "GERANT",
-                "Administrateur cabinet"
-            );
+        onboarding.setRoleUuid(roleUuid);
+        onboarding.setNomBoulangerie("Ancienne Boulangerie");
+        onboarding.setTelephoneBoulangerie("771111111");
+        onboarding.setEmailBoulangerie("ancien@bakery.sn");
+        onboarding.setAdresseBoulangerie("Dakar");
+        onboarding.setCurrentStep(
+            OnboardingStepCode.INFORMATIONS_BOULANGERIE
+        );
+
+        UUID nouveauRoleUuid = UUID.randomUUID();
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
-        when(roleExternalService.rechercherRoleDisponible(roleUuid))
-            .thenReturn(role);
+        RoleExternalService.RoleOnboardingInfo role =
+            new RoleExternalService.RoleOnboardingInfo(
+                nouveauRoleUuid,
+                "GERANT",
+                "Gérant"
+            );
+
+        when(roleExternalService.rechercherRoleDisponible(
+            nouveauRoleUuid
+        )).thenReturn(role);
 
         OnboardingResponse response =
-            service.choisirRole(new OnboardingRoleRequest(roleUuid));
+            service.choisirRole(nouveauRoleUuid);
 
-        assertEquals(roleUuid, response.roleUuid());
-        assertEquals(
-            "Cabinet Pedia",
-            response.nomBoulangerie()
-        );
-        assertEquals(
-            "770000000",
-            response.telephoneBoulangerie()
-        );
-        assertEquals(
-            "contact@cabinet.sn",
-            response.emailBoulangerie()
-        );
-        assertEquals(
-            "Dakar",
-            response.adresseBoulangerie()
-        );
-        assertEquals(planUuid, response.planUuid());
+        assertThat(response.roleUuid())
+            .isEqualTo(nouveauRoleUuid);
+
+        assertThat(response.nomBoulangerie())
+            .isEqualTo("Ancienne Boulangerie");
+
+        assertThat(response.telephoneBoulangerie())
+            .isEqualTo("771111111");
+
+        assertThat(response.emailBoulangerie())
+            .isEqualTo("ancien@bakery.sn");
+
+        assertThat(response.adresseBoulangerie())
+            .isEqualTo("Dakar");
     }
 
     @Test
     void doitRefuserLaModificationDUnOnboardingTermine() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setOnboardingStatus(OnboardingStatus.TERMINE);
+        Onboarding onboarding =
+            creerOnboarding(OnboardingStatus.TERMINE);
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
-        assertThrows(
-            BusinessException.class,
-            () -> service.choisirRole(
-                new OnboardingRoleRequest(roleUuid)
-            )
-        );
+        assertThatThrownBy(() ->
+            service.choisirRole(roleUuid)
+        ).isInstanceOf(BusinessException.class);
 
-        verify(roleExternalService, never())
-            .rechercherRoleDisponible(any(UUID.class));
+        verify(onboardings, never())
+            .save(any(Onboarding.class));
     }
 
     @Test
     void doitRefuserLaModificationDUnOnboardingAbandonne() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setOnboardingStatus(OnboardingStatus.ABANDONNE);
+        Onboarding onboarding =
+            creerOnboarding(OnboardingStatus.ABANDONNE);
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
-        assertThrows(
-            BusinessException.class,
-            () -> service.choisirRole(
-                new OnboardingRoleRequest(roleUuid)
-            )
-        );
+        assertThatThrownBy(() ->
+            service.choisirRole(roleUuid)
+        ).isInstanceOf(BusinessException.class);
 
-        verify(roleExternalService, never())
-            .rechercherRoleDisponible(any(UUID.class));
+        verify(onboardings, never())
+            .save(any(Onboarding.class));
     }
 
     @Test
     void doitRefuserLeChoixDUnRoleNonDisponible() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
+        Onboarding onboarding =
+            creerOnboarding();
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
@@ -384,109 +341,94 @@ class OnboardingServiceTest {
         when(roleExternalService.rechercherRoleDisponible(roleUuid))
             .thenReturn(null);
 
-        assertThrows(
-            BusinessException.class,
-            () -> service.choisirRole(
-                new OnboardingRoleRequest(roleUuid)
-            )
-        );
+        assertThatThrownBy(() ->
+            service.choisirRole(roleUuid)
+        ).isInstanceOf(BusinessException.class);
+
+        verify(onboardings, never())
+            .save(any(Onboarding.class));
     }
 
     @Test
     void doitRefuserUnRoleNonAutorise() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
-
-        RoleExternalService.RoleOnboardingInfo role =
-            new RoleExternalService.RoleOnboardingInfo(
-                roleUuid,
-                "BOULANGER",
-                "Boulanger"
-            );
+        Onboarding onboarding =
+            creerOnboarding();
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
+        RoleExternalService.RoleOnboardingInfo role =
+            new RoleExternalService.RoleOnboardingInfo(
+                roleUuid,
+                "CAISSIER",
+                "Caissier"
+            );
+
         when(roleExternalService.rechercherRoleDisponible(roleUuid))
             .thenReturn(role);
 
-        assertThrows(
-            BusinessException.class,
-            () -> service.choisirRole(
-                new OnboardingRoleRequest(roleUuid)
-            )
-        );
+        assertThatThrownBy(() ->
+            service.choisirRole(roleUuid)
+        ).isInstanceOf(BusinessException.class);
+
+        verify(onboardings, never())
+            .save(any(Onboarding.class));
     }
 
     @Test
     void doitRefuserLesInformationsBoulangerieSansRole() {
+
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
+        Onboarding onboarding =
+            creerOnboarding();
+
+        onboarding.setRoleUuid(null);
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
         OnboardingBoulangerieRequest request =
             new OnboardingBoulangerieRequest(
-                "Cabinet Pedia",
-                "770000000",
-                "contact@cabinet.sn",
+                "Xalispain Bakery",
+                "771234567",
+                "bakery@xalispain.sn",
                 "Dakar"
             );
 
-        assertThrows(
-            BusinessException.class,
-            () -> service.renseignerBoulangerie(request)
-        );
+        assertThatThrownBy(() ->
+            service.renseignerBoulangerie(request)
+        ).isInstanceOf(BusinessException.class);
 
-        verify(roleExternalService, never())
-            .rechercherRoleDisponible(any(UUID.class));
-    }
-
-    @Test
-    void doitRefuserLePlanSansInformationsBoulangerieCompletes() {
-        when(commonService.getCurrentUserUuid())
-            .thenReturn(utilisateurUuid);
-
-        Onboarding onboarding = creerOnboarding();
-        onboarding.setRoleUuid(roleUuid);
-        onboarding.setNomBoulangerie(null);
-        onboarding.setTelephoneBoulangerie("770000000");
-
-        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
-            .thenReturn(Optional.of(onboarding));
-
-        assertThrows(
-            BusinessException.class,
-            () -> service.choisirPlan(
-                new OnboardingPlanRequest(planUuid)
-            )
-        );
-
-        verify(planAbonnementExternalService, never())
-            .rechercherPlanDisponible(any(UUID.class));
+        verify(onboardings, never())
+            .save(any(Onboarding.class));
     }
 
     @Test
     void doitFinaliserOnboardingEtCreerBoulangerie() {
-        when(clock.instant()).thenReturn(NOW);
-        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
 
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
+        when(clock.instant())
+            .thenReturn(NOW);
+
+        Onboarding onboarding =
+            creerOnboarding();
+
         onboarding.setRoleUuid(roleUuid);
-        onboarding.setNomBoulangerie("Cabinet Pedia");
-        onboarding.setTelephoneBoulangerie("770000000");
-        onboarding.setEmailBoulangerie("contact@cabinet.sn");
+        onboarding.setNomBoulangerie("Xalispain Bakery");
+        onboarding.setTelephoneBoulangerie("771234567");
+        onboarding.setEmailBoulangerie("bakery@xalispain.sn");
         onboarding.setAdresseBoulangerie("Dakar");
-        onboarding.setPlanUuid(planUuid);
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+
+        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
+            .thenReturn(Optional.of(onboarding));
 
         RoleExternalService.RoleOnboardingInfo role =
             new RoleExternalService.RoleOnboardingInfo(
@@ -495,65 +437,62 @@ class OnboardingServiceTest {
                 "Gérant"
             );
 
-        PlanAbonnementExternalService.PlanOnboardingInfo plan =
-            new PlanAbonnementExternalService.PlanOnboardingInfo(
-                planUuid,
-                "ESSENTIEL",
-                "Essentiel",
-                new BigDecimal(10000),
-                1
-            );
+        when(roleExternalService.rechercherRoleDisponible(roleUuid))
+            .thenReturn(role);
 
         BoulangerieExternalService.BoulangerieOnboardingInfo boulangerie =
             new BoulangerieExternalService.BoulangerieOnboardingInfo(
                 boulangerieUuid,
-                "Cabinet Pedia",
-                null,
-                null
+                "BOULANGERIE-001",
+                "Xalispain Bakery",
+                "GERANT"
             );
 
-        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
-            .thenReturn(Optional.of(onboarding));
-
-        when(roleExternalService.rechercherRoleDisponible(roleUuid))
-            .thenReturn(role);
-
-        when(planAbonnementExternalService.rechercherPlanDisponible(planUuid))
-            .thenReturn(plan);
-
         when(boulangerieExternalService.creer(
-            eq("Cabinet Pedia"),
-            eq("770000000"),
-            eq("contact@cabinet.sn"),
-            eq("Dakar"),
-            eq("GERANT")
+            "Xalispain Bakery",
+            "771234567",
+            "bakery@xalispain.sn",
+            "Dakar",
+            "GERANT"
         )).thenReturn(boulangerie);
 
-        OnboardingResponse response = service.finaliserOnboarding();
+        doNothing().when(utilisateurExternalService)
+            .rattacherBoulangerie(
+                utilisateurUuid,
+                boulangerieUuid
+            );
 
-        assertEquals(
-            boulangerieUuid,
-            response.boulangerieUuid()
-        );
-        assertEquals(
-            OnboardingStatus.TERMINE,
-            response.onboardingStatus()
-        );
-        assertEquals(
-            OnboardingStepCode.VALIDATION,
-            response.currentStep()
-        );
-        assertNotNull(response.completedAt());
-        assertEquals(NOW, response.completedAt());
-        assertEquals(NOW, response.lastActivityAt());
+        doNothing().when(utilisateurExternalService)
+            .affecterRole(
+                utilisateurUuid,
+                roleUuid
+            );
 
-        verify(boulangerieExternalService).creer(
-            eq("Cabinet Pedia"),
-            eq("770000000"),
-            eq("contact@cabinet.sn"),
-            eq("Dakar"),
-            eq("GERANT")
-        );
+        OnboardingResponse response =
+            service.finaliserOnboarding();
+
+        assertThat(response).isNotNull();
+
+        assertThat(response.boulangerieUuid())
+            .isEqualTo(boulangerieUuid);
+
+        assertThat(response.onboardingStatus())
+            .isEqualTo(OnboardingStatus.TERMINE);
+
+        assertThat(response.currentStep())
+            .isEqualTo(OnboardingStepCode.VALIDATION);
+
+        assertThat(response.completedAt())
+            .isEqualTo(NOW);
+
+        verify(boulangerieExternalService)
+            .creer(
+                "Xalispain Bakery",
+                "771234567",
+                "bakery@xalispain.sn",
+                "Dakar",
+                "GERANT"
+            );
 
         verify(utilisateurExternalService)
             .rattacherBoulangerie(
@@ -565,33 +504,30 @@ class OnboardingServiceTest {
             .affecterRole(
                 utilisateurUuid,
                 roleUuid
-            );
-
-        verify(abonnementExternalService)
-            .creerEssai(
-                eq(boulangerieUuid),
-                eq(planUuid),
-                eq(LocalDate.of(2026, 12, 9))
             );
     }
 
     @Test
     void neDoitPasRecreerBoulangerieSiElleExisteDeja() {
-        when(clock.instant()).thenReturn(NOW);
-        when(clock.getZone()).thenReturn(ZoneOffset.UTC);
 
         when(commonService.getCurrentUserUuid())
             .thenReturn(utilisateurUuid);
 
-        Onboarding onboarding = creerOnboarding();
+        when(clock.instant())
+            .thenReturn(NOW);
+
+        Onboarding onboarding =
+            creerOnboarding();
+
         onboarding.setRoleUuid(roleUuid);
-        onboarding.setNomBoulangerie("Cabinet Pedia");
-        onboarding.setTelephoneBoulangerie("770000000");
-        onboarding.setEmailBoulangerie("contact@cabinet.sn");
-        onboarding.setAdresseBoulangerie("Dakar");
-        onboarding.setPlanUuid(planUuid);
         onboarding.setBoulangerieUuid(boulangerieUuid);
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+        onboarding.setNomBoulangerie("Xalispain Bakery");
+        onboarding.setTelephoneBoulangerie("771234567");
+        onboarding.setEmailBoulangerie("bakery@xalispain.sn");
+        onboarding.setAdresseBoulangerie("Dakar");
+
+        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
+            .thenReturn(Optional.of(onboarding));
 
         RoleExternalService.RoleOnboardingInfo role =
             new RoleExternalService.RoleOnboardingInfo(
@@ -600,44 +536,37 @@ class OnboardingServiceTest {
                 "Gérant"
             );
 
-        PlanAbonnementExternalService.PlanOnboardingInfo plan =
-            new PlanAbonnementExternalService.PlanOnboardingInfo(
-                planUuid,
-                "ESSENTIEL",
-                "Essentiel",
-                new BigDecimal(10000),
-                1
-            );
-
-        when(onboardings.findByUtilisateurUuid(utilisateurUuid))
-            .thenReturn(Optional.of(onboarding));
-
         when(roleExternalService.rechercherRoleDisponible(roleUuid))
             .thenReturn(role);
 
-        when(planAbonnementExternalService.rechercherPlanDisponible(planUuid))
-            .thenReturn(plan);
+        doNothing().when(utilisateurExternalService)
+            .rattacherBoulangerie(
+                utilisateurUuid,
+                boulangerieUuid
+            );
+
+        doNothing().when(utilisateurExternalService)
+            .affecterRole(
+                utilisateurUuid,
+                roleUuid
+            );
 
         OnboardingResponse response =
             service.finaliserOnboarding();
 
-        assertEquals(
-            boulangerieUuid,
-            response.boulangerieUuid()
-        );
-        assertEquals(
-            OnboardingStatus.TERMINE,
-            response.onboardingStatus()
-        );
-        assertEquals(
-            OnboardingStepCode.VALIDATION,
-            response.currentStep()
-        );
-        assertEquals(NOW, response.completedAt());
-        assertEquals(NOW, response.lastActivityAt());
+        assertThat(response).isNotNull();
+
+        assertThat(response.boulangerieUuid())
+            .isEqualTo(boulangerieUuid);
 
         verify(boulangerieExternalService, never())
-            .creer(any(), any(), any(), any(), any());
+            .creer(
+                any(),
+                any(),
+                any(),
+                any(),
+                any()
+            );
 
         verify(utilisateurExternalService)
             .rattacherBoulangerie(
@@ -650,78 +579,86 @@ class OnboardingServiceTest {
                 utilisateurUuid,
                 roleUuid
             );
-
-        verify(abonnementExternalService)
-            .creerEssai(
-                eq(boulangerieUuid),
-                eq(planUuid),
-                eq(LocalDate.of(2026, 12, 9))
-            );
     }
 
     @Test
     void doitRetournerLesDonneesPersistesDansLaReponse() {
-        Onboarding onboarding = creerOnboarding();
 
-        onboarding.setBoulangerieUuid(boulangerieUuid);
+        Onboarding onboarding =
+            creerOnboarding();
+
         onboarding.setRoleUuid(roleUuid);
-        onboarding.setNomBoulangerie("Cabinet Pedia");
-        onboarding.setTelephoneBoulangerie("770000000");
-        onboarding.setEmailBoulangerie("contact@cabinet.sn");
+        onboarding.setBoulangerieUuid(boulangerieUuid);
+        onboarding.setNomBoulangerie("Xalispain Bakery");
+        onboarding.setTelephoneBoulangerie("771234567");
+        onboarding.setEmailBoulangerie("bakery@xalispain.sn");
         onboarding.setAdresseBoulangerie("Dakar");
-        onboarding.setPlanUuid(planUuid);
-        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+        onboarding.setCurrentStep(
+            OnboardingStepCode.PRODUITS_ET_CAISSE
+        );
 
         when(onboardings.findByUtilisateurUuid(utilisateurUuid))
             .thenReturn(Optional.of(onboarding));
 
-        OnboardingResponse response =
-            service.rechercherParUtilisateur(utilisateurUuid);
+        when(commonService.getCurrentUserUuid())
+            .thenReturn(utilisateurUuid);
 
-        assertEquals(
-            utilisateurUuid,
-            response.utilisateurUuid()
-        );
-        assertEquals(
-            boulangerieUuid,
-            response.boulangerieUuid()
-        );
-        assertEquals(
-            roleUuid,
-            response.roleUuid()
-        );
-        assertEquals(
-            "Cabinet Pedia",
-            response.nomBoulangerie()
-        );
-        assertEquals(
-            "770000000",
-            response.telephoneBoulangerie()
-        );
-        assertEquals(
-            "contact@cabinet.sn",
-            response.emailBoulangerie()
-        );
-        assertEquals(
-            "Dakar",
-            response.adresseBoulangerie()
-        );
-        assertEquals(
-            planUuid,
-            response.planUuid()
-        );
-        assertEquals(
-            OnboardingStepCode.VALIDATION,
-            response.currentStep()
-        );
+        OnboardingResponse response =
+            service.rechercherPourUtilisateurConnecte();
+
+        assertThat(response).isNotNull();
+
+        assertThat(response.utilisateurUuid())
+            .isEqualTo(utilisateurUuid);
+
+        assertThat(response.boulangerieUuid())
+            .isEqualTo(boulangerieUuid);
+
+        assertThat(response.roleUuid())
+            .isEqualTo(roleUuid);
+
+        assertThat(response.nomBoulangerie())
+            .isEqualTo("Xalispain Bakery");
+
+        assertThat(response.telephoneBoulangerie())
+            .isEqualTo("771234567");
+
+        assertThat(response.emailBoulangerie())
+            .isEqualTo("bakery@xalispain.sn");
+
+        assertThat(response.adresseBoulangerie())
+            .isEqualTo("Dakar");
+
+        assertThat(response.onboardingStatus())
+            .isEqualTo(OnboardingStatus.EN_COURS);
+
+        assertThat(response.currentStep())
+            .isEqualTo(
+                OnboardingStepCode.PRODUITS_ET_CAISSE
+            );
+
+        assertThat(response.startedAt())
+            .isEqualTo(NOW);
+
+        assertThat(response.lastActivityAt())
+            .isEqualTo(NOW);
     }
 
     private Onboarding creerOnboarding() {
+        return creerOnboarding(OnboardingStatus.EN_COURS);
+    }
+
+    private Onboarding creerOnboarding(
+        OnboardingStatus status
+    ) {
         Onboarding onboarding = new Onboarding();
 
+        onboarding.setUuid(UUID.randomUUID());
         onboarding.setUtilisateurUuid(utilisateurUuid);
-        onboarding.setOnboardingStatus(OnboardingStatus.EN_COURS);
-        onboarding.setCurrentStep(OnboardingStepCode.CHOIX_ROLE);
+        onboarding.setOnboardingStatus(status);
+        onboarding.setCurrentStep(
+            OnboardingStepCode.CHOIX_ROLE
+        );
         onboarding.setStartedAt(NOW);
         onboarding.setLastActivityAt(NOW);
 

@@ -31,11 +31,11 @@ import java.util.UUID;
 @AllArgsConstructor
 public class Onboarding extends AuditableEntity {
 
-    @Column(name = "boulangerie_uuid", nullable = false, updatable = false)
-    private UUID boulangerieUuid;
-
     @Column(name = "utilisateur_uuid", nullable = false, updatable = false)
     private UUID utilisateurUuid;
+
+    @Column(name = "boulangerie_uuid")
+    private UUID boulangerieUuid;
 
     @Column(name = "role_uuid")
     private UUID roleUuid;
@@ -51,9 +51,6 @@ public class Onboarding extends AuditableEntity {
 
     @Column(name = "adresse_boulangerie", length = 255)
     private String adresseBoulangerie;
-
-    @Column(name = "plan_uuid")
-    private UUID planUuid;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "onboarding_status", nullable = false, length = 20)

@@ -22,6 +22,7 @@ import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -45,34 +46,45 @@ class UtilisateurControllerTest {
     @Test
     @WithMockUser
     void shouldCreateUtilisateur() throws Exception {
-        UUID u = UUID.randomUUID(), eu = UUID.randomUUID(), ru = UUID.randomUUID();
-        CreerUtilisateurRequest req =
+
+        UUID uuid = UUID.randomUUID();
+
+        CreerUtilisateurRequest request =
             new CreerUtilisateurRequest(
-            eu,
-            ru,
-            "Diallo",
-            "Aminata",
-            "a@b.sn",
-            "password123",
-            ProviderAuthentification.LOCAL
-        );
-        when(service.creer(any(CreerUtilisateurRequest.class))).thenReturn(
-            new UtilisateurResponse(
-                u,
-                eu,
-                ru,
-                "CAISSIER",
                 "Diallo",
                 "Aminata",
                 "a@b.sn",
-                ProviderAuthentification.LOCAL,
-                RecordStatus.ACTIVE)
-        );
-        mockMvc.perform(post("/utilisateurs")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(objectMapper.writeValueAsString(req)))
+                "password123",
+                ProviderAuthentification.LOCAL
+            );
+
+        when(service.creer(any(CreerUtilisateurRequest.class)))
+            .thenReturn(
+                new UtilisateurResponse(
+                    uuid,
+                    "Diallo",
+                    "Aminata",
+                    null,
+                    "a@b.sn",
+                    ProviderAuthentification.LOCAL,
+                    RecordStatus.ACTIVE
+                )
+            );
+
+        mockMvc.perform(
+                post("/utilisateurs")
+                    .with(csrf())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(request))
+            )
             .andExpect(status().isCreated())
-            .andExpect(jsonPath("$.boulangerieUuid").value(eu.toString()))
-            .andExpect(jsonPath("$.roleCode").value("CAISSIER"));
+            .andExpect(jsonPath("$.uuid").value(uuid.toString()))
+            .andExpect(jsonPath("$.nom").value("Diallo"))
+            .andExpect(jsonPath("$.prenom").value("Aminata"))
+            .andExpect(jsonPath("$.email").value("a@b.sn"))
+            .andExpect(jsonPath("$.providerAuthentification")
+                .value("LOCAL"))
+            .andExpect(jsonPath("$.recordStatus")
+                .value("ACTIVE"));
     }
 }

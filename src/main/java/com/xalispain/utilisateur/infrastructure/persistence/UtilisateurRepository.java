@@ -2,9 +2,7 @@ package com.xalispain.utilisateur.infrastructure.persistence;
 
 import com.xalispain.utilisateur.domain.model.Utilisateur;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -26,13 +24,4 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
 
     boolean existsByMobile(String mobile);
 
-    @Query("""
-            SELECT u
-            FROM Utilisateur u
-            JOIN u.role r
-            WHERE u.boulangerieUuid = :boulangerieUuid
-              AND r.code = 'ADMIN_BOULANGERIE'
-            ORDER BY u.nom, u.prenom
-            """)
-    List<Utilisateur> rechercherMedecinsParEntreprise(UUID boulangerieUuid);
 }

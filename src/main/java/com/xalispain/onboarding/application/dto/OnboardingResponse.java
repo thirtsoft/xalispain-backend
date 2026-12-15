@@ -15,7 +15,6 @@ public record OnboardingResponse(
         String telephoneBoulangerie,
         String emailBoulangerie,
         String adresseBoulangerie,
-        UUID planUuid,
         OnboardingStatus onboardingStatus,
         OnboardingStepCode currentStep,
         Instant startedAt,

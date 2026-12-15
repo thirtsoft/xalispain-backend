@@ -3,6 +3,8 @@ package com.xalispain.shared.security;
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
 import com.xalispain.shared.config.JwtProperties;
+import com.xalispain.shared.utilis.StringUtils;
+import com.xalispain.utilisateur.domain.model.ContexteAction;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import org.springframework.stereotype.Service;
@@ -21,10 +23,7 @@ public class JwtService {
     private final JwtProperties properties;
     private final SecretKey signingKey;
 
-    public JwtService(
-        JwtProperties properties,
-        SecretKey signingKey
-    ) {
+    public JwtService(JwtProperties properties, SecretKey signingKey) {
         this.properties = properties;
         this.signingKey = signingKey;
     }
@@ -32,28 +31,24 @@ public class JwtService {
     public String generateToken(AuthenticatedUser user) {
         Instant now = Instant.now();
         Instant expiration = now.plus(properties.expiration());
-
-        return Jwts.builder()
-            .subject(user.utilisateurUuid().toString())
-            .claim(
-                "boulangerieUuid",
+        return Jwts.builder().subject(user.utilisateurUuid().toString())
+            .claim("boulangerieUuid",
                 user.boulangerieUuid() == null
-                    ? null
-                    : user.boulangerieUuid().toString()
+                    ? null : user.boulangerieUuid().toString()
             )
             .claim("role", user.role())
-            .claim("permissions", user.permissions())
-            .claim(
-                "onboardingStatus",
-                user.onboardingStatus() == null
-                    ? null
-                    : user.onboardingStatus().name()
+            .claim("contexte",
+                user.contexte() == null
+                    ? null : user.contexte().name()
             )
-            .claim(
-                "onboardingStep",
+            .claim("actions", user.actions())
+            .claim("onboardingStatus",
+                user.onboardingStatus() == null
+                    ? null : user.onboardingStatus().name()
+            )
+            .claim("onboardingStep",
                 user.onboardingStep() == null
-                    ? null
-                    : user.onboardingStep().name()
+                    ? null : user.onboardingStep().name()
             )
             .issuedAt(Date.from(now))
             .expiration(Date.from(expiration))
@@ -68,45 +63,24 @@ public class JwtService {
             .parseSignedClaims(token)
             .getPayload();
 
-        UUID utilisateurUuid =
-            UUID.fromString(claims.getSubject());
-
-        UUID boulangerieUuid =
-            parseUuid(claims.get("boulangerieUuid"));
-
-        String role =
-            claims.get("role", String.class);
-
-        Set<String> permissions =
-            extractPermissions(claims.get("permissions"));
-
-        OnboardingStatus onboardingStatus =
-            parseOnboardingStatus(
-                claims.get("onboardingStatus")
-            );
-
-        OnboardingStepCode onboardingStep =
-            parseOnboardingStep(
-                claims.get("onboardingStep")
-            );
+        UUID utilisateurUuid = UUID.fromString(claims.getSubject());
+        UUID boulangerieUuid = StringUtils.parseUuid(claims.get("boulangerieUuid"));
+        String role = claims.get("role", String.class);
+        ContexteAction contexte = parseContexte(claims.get("contexte"));
+        Set<String> actions = extractActions(claims.get("actions"));
+        OnboardingStatus onboardingStatus = parseOnboardingStatus(claims.get("onboardingStatus"));
+        OnboardingStepCode onboardingStep = parseOnboardingStep(claims.get("onboardingStep"));
 
         return new AuthenticatedUser(
             utilisateurUuid,
             boulangerieUuid,
-            role,
-            permissions,
+            role, contexte, actions,
             onboardingStatus,
             onboardingStep
         );
     }
 
-    private UUID parseUuid(Object value) {
-        return value == null
-            ? null
-            : UUID.fromString(value.toString());
-    }
-
-    private Set<String> extractPermissions(Object value) {
+    private Set<String> extractActions(Object value) {
         if (!(value instanceof List<?> list)) {
             return Set.of();
         }
@@ -116,11 +90,17 @@ public class JwtService {
             .collect(Collectors.toUnmodifiableSet());
     }
 
+    private ContexteAction parseContexte(Object value) {
+        if (value == null) {
+            return null;
+        }
+        return ContexteAction.valueOf(value.toString());
+    }
+
     private OnboardingStatus parseOnboardingStatus(Object value) {
         if (value == null) {
             return null;
         }
-
         return OnboardingStatus.valueOf(value.toString());
     }
 
@@ -128,7 +108,6 @@ public class JwtService {
         if (value == null) {
             return null;
         }
-
         return OnboardingStepCode.valueOf(value.toString());
     }
 }

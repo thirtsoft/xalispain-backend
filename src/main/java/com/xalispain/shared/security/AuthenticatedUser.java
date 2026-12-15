@@ -2,6 +2,7 @@ package com.xalispain.shared.security;
 
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
+import com.xalispain.utilisateur.domain.model.ContexteAction;
 
 import java.util.Set;
 import java.util.UUID;
@@ -10,17 +11,18 @@ public record AuthenticatedUser(
     UUID utilisateurUuid,
     UUID boulangerieUuid,
     String role,
-    Set<String> permissions,
+    ContexteAction contexte,
+    Set<String> actions,
     OnboardingStatus onboardingStatus,
     OnboardingStepCode onboardingStep
 ) {
 
     public AuthenticatedUser {
-        permissions = permissions == null ? Set.of() : Set.copyOf(permissions);
+        actions = actions == null ? Set.of() : Set.copyOf(actions);
     }
 
     @Override
-    public Set<String> permissions() {
-        return Set.copyOf(permissions);
+    public Set<String> actions() {
+        return Set.copyOf(actions);
     }
 }

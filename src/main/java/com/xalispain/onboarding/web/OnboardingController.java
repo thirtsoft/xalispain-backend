@@ -1,10 +1,8 @@
 package com.xalispain.onboarding.web;
 
 import com.xalispain.onboarding.application.dto.OnboardingBoulangerieRequest;
-import com.xalispain.onboarding.application.dto.OnboardingPlanRequest;
 import com.xalispain.onboarding.application.dto.OnboardingRecapitulatifResponse;
 import com.xalispain.onboarding.application.dto.OnboardingResponse;
-import com.xalispain.onboarding.application.dto.OnboardingRoleRequest;
 import com.xalispain.onboarding.application.service.OnboardingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -14,7 +12,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/onboarding")
@@ -33,18 +34,13 @@ public class OnboardingController {
     }
 
     @PutMapping("/role")
-    public ResponseEntity<OnboardingResponse> choisirRole(@Valid @RequestBody OnboardingRoleRequest request) {
-        return ResponseEntity.ok(service.choisirRole(request));
+    public ResponseEntity<OnboardingResponse> choisirRole(@RequestParam UUID roleUuid) {
+        return ResponseEntity.ok(service.choisirRole(roleUuid));
     }
 
     @PutMapping("/boulangerie")
     public ResponseEntity<OnboardingResponse> renseignerBoulangerie(@Valid @RequestBody OnboardingBoulangerieRequest request) {
         return ResponseEntity.ok(service.renseignerBoulangerie(request));
-    }
-
-    @PutMapping("/plan")
-    public ResponseEntity<OnboardingResponse> choisirPlan(@Valid @RequestBody OnboardingPlanRequest request) {
-        return ResponseEntity.ok(service.choisirPlan(request));
     }
 
     @GetMapping("/recapitulatif")
@@ -56,6 +52,5 @@ public class OnboardingController {
     public ResponseEntity<OnboardingResponse> finaliserOnboarding() {
         return ResponseEntity.ok(service.finaliserOnboarding());
     }
-
 
 }

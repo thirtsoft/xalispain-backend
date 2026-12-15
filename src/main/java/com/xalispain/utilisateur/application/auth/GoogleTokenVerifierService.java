@@ -20,9 +20,7 @@ public class GoogleTokenVerifierService {
 
     private GoogleIdTokenVerifier verifier;
 
-    public GoogleTokenVerifierService(
-        GoogleAuthProperties properties
-    ) {
+    public GoogleTokenVerifierService(GoogleAuthProperties properties) {
         this.properties = properties;
     }
 
@@ -37,27 +35,19 @@ public class GoogleTokenVerifierService {
         }
 
         this.verifier = new GoogleIdTokenVerifier.Builder(
-            new NetHttpTransport(),
-            GsonFactory.getDefaultInstance()
+            new NetHttpTransport(), GsonFactory.getDefaultInstance()
         )
-            .setAudience(
-                Collections.singletonList(properties.clientId())
-            )
+            .setAudience(Collections.singletonList(properties.clientId()))
             .build();
     }
 
     public GoogleIdToken.Payload verifier(String idToken) {
         try {
-            GoogleIdToken googleIdToken =
-                verifier.verify(idToken);
-
+            GoogleIdToken googleIdToken = verifier.verify(idToken);
             if (googleIdToken == null) {
                 throw new GoogleTokenInvalideException();
             }
-
-            GoogleIdToken.Payload payload =
-                googleIdToken.getPayload();
-
+            GoogleIdToken.Payload payload = googleIdToken.getPayload();
             if (!Boolean.TRUE.equals(payload.getEmailVerified())) {
                 throw new GoogleTokenInvalideException();
             }

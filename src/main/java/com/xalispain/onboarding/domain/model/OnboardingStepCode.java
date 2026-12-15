@@ -7,7 +7,9 @@ public enum OnboardingStepCode {
 
     INFORMATIONS_BOULANGERIE,
 
-    CHOIX_PLAN,
+    PRODUITS_ET_CAISSE,
+
+    STOCK_INITIAL,
 
     VALIDATION
 }

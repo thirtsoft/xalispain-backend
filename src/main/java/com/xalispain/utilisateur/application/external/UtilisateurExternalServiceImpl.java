@@ -17,7 +17,7 @@ public class UtilisateurExternalServiceImpl implements UtilisateurExternalServic
 
     @Override
     public void rattacherBoulangerie(UUID utilisateurUuid, UUID entrepriseUuid) {
-        utilisateurService.rattacherEntreprise(utilisateurUuid, entrepriseUuid);
+        utilisateurService.rattacherBoulangerie(utilisateurUuid, entrepriseUuid);
     }
 
     @Override

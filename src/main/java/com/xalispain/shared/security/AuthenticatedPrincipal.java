@@ -25,13 +25,13 @@ public record AuthenticatedPrincipal(AuthenticatedUser user) implements UserDeta
         return user.role();
     }
 
-    public Set<String> getPermissions() {
-        return user.permissions();
+    public Set<String> getActions() {
+        return user.actions();
     }
 
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
-        return user.permissions()
+        return user.actions()
             .stream()
             .map(permission ->
                 (GrantedAuthority) () -> permission)

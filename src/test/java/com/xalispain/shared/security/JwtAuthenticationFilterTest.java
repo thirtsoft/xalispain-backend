@@ -2,6 +2,7 @@ package com.xalispain.shared.security;
 
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
+import com.xalispain.utilisateur.domain.model.ContexteAction;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -37,212 +38,212 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void doitAuthentifierUneRequeteAvecUnTokenValide()
-            throws Exception {
+        throws Exception {
 
         UUID utilisateurUuid = UUID.randomUUID();
-
         UUID boulangerieUuid = UUID.randomUUID();
 
         AuthenticatedUser user = new AuthenticatedUser(
-                utilisateurUuid,
-                boulangerieUuid,
-                "BOULANGER",
-                Set.of("PATIENT_READ"),
-                OnboardingStatus.EN_COURS,
-                OnboardingStepCode.CHOIX_ROLE
+            utilisateurUuid,
+            boulangerieUuid,
+            "BOULANGER",
+            ContexteAction.BOULANGERIE,
+            Set.of("PATIENT_READ"),
+            OnboardingStatus.EN_COURS,
+            OnboardingStepCode.CHOIX_ROLE
         );
 
         when(jwtService.parseUser("valid-token"))
-                .thenReturn(user);
+            .thenReturn(user);
 
         JwtAuthenticationFilter filter =
-                new JwtAuthenticationFilter(jwtService);
+            new JwtAuthenticationFilter(jwtService);
 
         MockHttpServletRequest request =
-                new MockHttpServletRequest();
+            new MockHttpServletRequest();
 
         request.addHeader(
-                "Authorization",
-                "Bearer valid-token"
+            "Authorization",
+            "Bearer valid-token"
         );
 
         MockHttpServletResponse response =
-                new MockHttpServletResponse();
+            new MockHttpServletResponse();
 
         filter.doFilter(
-                request,
-                response,
-                filterChain
+            request,
+            response,
+            filterChain
         );
 
         Authentication authentication =
-                SecurityContextHolder
-                        .getContext()
-                        .getAuthentication();
+            SecurityContextHolder
+                .getContext()
+                .getAuthentication();
 
         assertThat(authentication)
-                .isNotNull();
+            .isNotNull();
 
         assertThat(authentication.isAuthenticated())
-                .isTrue();
+            .isTrue();
 
         assertThat(authentication.getPrincipal())
-                .isInstanceOf(
-                        AuthenticatedPrincipal.class
-                );
+            .isInstanceOf(AuthenticatedPrincipal.class);
 
         AuthenticatedPrincipal principal =
-                (AuthenticatedPrincipal)
-                        authentication.getPrincipal();
+            (AuthenticatedPrincipal)
+                authentication.getPrincipal();
 
         assertThat(principal.getUtilisateurUuid())
-                .isEqualTo(utilisateurUuid);
+            .isEqualTo(utilisateurUuid);
 
         assertThat(principal.getBoulangerieUuid())
-                .isEqualTo(boulangerieUuid);
+            .isEqualTo(boulangerieUuid);
 
         assertThat(principal.getRole())
-                .isEqualTo("BOULANGER");
+            .isEqualTo("BOULANGER");
 
-        assertThat(principal.getPermissions())
-                .containsExactly("PATIENT_READ");
+        assertThat(principal.getActions())
+            .containsExactly("PATIENT_READ");
 
         verify(filterChain)
-                .doFilter(
-                        request,
-                        response
-                );
+            .doFilter(request, response);
     }
 
     @Test
     void neDoitPasAuthentifierSansToken()
-            throws Exception {
+        throws Exception {
 
         JwtAuthenticationFilter filter =
-                new JwtAuthenticationFilter(jwtService);
+            new JwtAuthenticationFilter(jwtService);
 
         MockHttpServletRequest request =
-                new MockHttpServletRequest();
+            new MockHttpServletRequest();
 
         MockHttpServletResponse response =
-                new MockHttpServletResponse();
+            new MockHttpServletResponse();
 
         filter.doFilter(
-                request,
-                response,
-                filterChain
+            request,
+            response,
+            filterChain
         );
 
         assertThat(
-                SecurityContextHolder
-                        .getContext()
-                        .getAuthentication()
+            SecurityContextHolder
+                .getContext()
+                .getAuthentication()
         ).isNull();
 
         verifyNoInteractions(jwtService);
 
         verify(filterChain)
-                .doFilter(
-                        request,
-                        response
-                );
+            .doFilter(request, response);
     }
 
     @Test
     void neDoitPasAuthentifierAvecUnTokenInvalide()
-            throws Exception {
+        throws Exception {
 
         when(jwtService.parseUser("invalid-token"))
-                .thenThrow(
-                        new IllegalArgumentException(
-                                "Token invalide"
-                        )
-                );
+            .thenThrow(
+                new IllegalArgumentException("Token invalide")
+            );
 
         JwtAuthenticationFilter filter =
-                new JwtAuthenticationFilter(jwtService);
+            new JwtAuthenticationFilter(jwtService);
 
         MockHttpServletRequest request =
-                new MockHttpServletRequest();
+            new MockHttpServletRequest();
 
         request.addHeader(
-                "Authorization",
-                "Bearer invalid-token"
+            "Authorization",
+            "Bearer invalid-token"
         );
 
         MockHttpServletResponse response =
-                new MockHttpServletResponse();
+            new MockHttpServletResponse();
 
         filter.doFilter(
-                request,
-                response,
-                filterChain
+            request,
+            response,
+            filterChain
         );
 
         assertThat(
-                SecurityContextHolder
-                        .getContext()
-                        .getAuthentication()
+            SecurityContextHolder
+                .getContext()
+                .getAuthentication()
         ).isNull();
 
         verify(jwtService)
-                .parseUser("invalid-token");
+            .parseUser("invalid-token");
 
         verify(filterChain)
-                .doFilter(
-                        request,
-                        response
-                );
+            .doFilter(request, response);
     }
 
     @Test
     void doitAccepterUnTokenSansBoulangerieNiRole()
-            throws Exception {
+        throws Exception {
 
         UUID utilisateurUuid = UUID.randomUUID();
 
         AuthenticatedUser user = new AuthenticatedUser(
-                utilisateurUuid,
-                null,
-                null,
-                Set.of(),
-                OnboardingStatus.EN_COURS,
-                OnboardingStepCode.CHOIX_ROLE
+            utilisateurUuid,
+            null,
+            null,
+            null,
+            Set.of(),
+            OnboardingStatus.EN_COURS,
+            OnboardingStepCode.CHOIX_ROLE
         );
 
         when(jwtService.parseUser("valid-token"))
-                .thenReturn(user);
+            .thenReturn(user);
 
         JwtAuthenticationFilter filter =
-                new JwtAuthenticationFilter(jwtService);
+            new JwtAuthenticationFilter(jwtService);
 
         MockHttpServletRequest request =
-                new MockHttpServletRequest();
+            new MockHttpServletRequest();
 
         request.addHeader(
-                "Authorization",
-                "Bearer valid-token"
+            "Authorization",
+            "Bearer valid-token"
         );
 
         MockHttpServletResponse response =
-                new MockHttpServletResponse();
+            new MockHttpServletResponse();
 
         filter.doFilter(
-                request,
-                response,
-                filterChain
+            request,
+            response,
+            filterChain
         );
 
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication =
+            SecurityContextHolder
+                .getContext()
+                .getAuthentication();
 
-        assertThat(authentication).isNotNull();
+        assertThat(authentication)
+            .isNotNull();
 
-        AuthenticatedPrincipal principal = (AuthenticatedPrincipal) authentication.getPrincipal();
+        AuthenticatedPrincipal principal =
+            (AuthenticatedPrincipal)
+                authentication.getPrincipal();
 
-        assertThat(principal.getUtilisateurUuid()).isEqualTo(utilisateurUuid);
+        assertThat(principal.getUtilisateurUuid())
+            .isEqualTo(utilisateurUuid);
 
-        assertThat(principal.getBoulangerieUuid()).isNull();
+        assertThat(principal.getBoulangerieUuid())
+            .isNull();
 
-        assertThat(principal.getRole()).isNull();
+        assertThat(principal.getRole())
+            .isNull();
+
+        assertThat(principal.getActions())
+            .isEmpty();
     }
 }
