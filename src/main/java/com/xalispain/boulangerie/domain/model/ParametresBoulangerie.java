@@ -3,6 +3,8 @@ package com.xalispain.boulangerie.domain.model;
 import com.xalispain.shared.persistence.BoulangerieAwareEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -54,4 +56,8 @@ public class ParametresBoulangerie extends BoulangerieAwareEntity {
 
     @Column(name = "module_consommables_actif")
     private boolean moduleConsommablesActif;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "mode_vente", nullable = false, length = 20)
+    private ModeVente modeVente;
 }

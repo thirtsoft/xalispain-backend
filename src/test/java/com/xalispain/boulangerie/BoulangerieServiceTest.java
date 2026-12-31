@@ -7,7 +7,7 @@ import com.xalispain.boulangerie.application.dto.ModifierBoulangerieRequest;
 import com.xalispain.boulangerie.application.service.BoulangerieService;
 import com.xalispain.boulangerie.domain.model.Boulangerie;
 import com.xalispain.boulangerie.infrastructure.persistence.BoulangerieRepository;
-import com.xalispain.referentiel.application.service.ReferentielRestService;
+import com.xalispain.referentiel.application.external.ReferentielRestService;
 import com.xalispain.shared.exception.ResourceNotFoundException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

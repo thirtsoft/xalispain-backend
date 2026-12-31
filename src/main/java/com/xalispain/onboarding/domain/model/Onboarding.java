@@ -37,9 +37,6 @@ public class Onboarding extends AuditableEntity {
     @Column(name = "boulangerie_uuid")
     private UUID boulangerieUuid;
 
-    @Column(name = "role_uuid")
-    private UUID roleUuid;
-
     @Column(name = "nom_boulangerie", length = 150)
     private String nomBoulangerie;
 
@@ -58,7 +55,7 @@ public class Onboarding extends AuditableEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "current_step", nullable = false, length = 50)
-    private OnboardingStepCode currentStep = OnboardingStepCode.CHOIX_ROLE;
+    private OnboardingStepCode currentStep = OnboardingStepCode.INITIALISATION_ONBOARDING;
 
     @Column(name = "started_at", nullable = false)
     private Instant startedAt;

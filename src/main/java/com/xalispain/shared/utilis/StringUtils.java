@@ -27,6 +27,11 @@ public final class StringUtils {
         return email.trim().toLowerCase(Locale.ROOT);
     }
 
+    public static String normaliserChamps(String value) {
+        return value == null || value.isBlank()
+            ? null : value.trim();
+    }
+
     public static String valeurOuInconnu(String valeur) {
         if (valeur == null || valeur.isBlank()) {
             return "Utilisateur";

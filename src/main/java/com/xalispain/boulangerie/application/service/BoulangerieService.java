@@ -6,13 +6,13 @@ import com.xalispain.boulangerie.application.dto.CreerBoulangerieRequest;
 import com.xalispain.boulangerie.application.dto.ModifierBoulangerieRequest;
 import com.xalispain.boulangerie.domain.model.Boulangerie;
 import com.xalispain.boulangerie.infrastructure.persistence.BoulangerieRepository;
-import com.xalispain.referentiel.application.service.ReferentielRestService;
+import com.xalispain.referentiel.application.external.ReferentielRestService;
 import com.xalispain.shared.exception.ResourceNotFoundException;
+import com.xalispain.shared.utilis.StringUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
 
@@ -54,18 +54,32 @@ public class BoulangerieService {
 
     }
 
-    @Transactional
-    public BoulangerieResponse creerBoulangerieDepuisOnboarding(String nom, String telephone, String email, String adresse, String type) {
+    public BoulangerieResponse creerBoulangerieDepuisOnboarding(String nom, String telephone, String adresse) {
+        UUID countryCode = referentielService.recupererSenegalUUID();
+        UUID countryDevice = referentielService.recupererDeviseXOF();
         Boulangerie boulangerie = new Boulangerie();
         boulangerie.setNom(nom);
         boulangerie.setTelephone(telephone);
-        boulangerie.setEmail(email);
         boulangerie.setAdresse(adresse);
-        boulangerie.setVille(type);
+        boulangerie.setPaysUuid(countryCode);
+        boulangerie.setDeviseUuid(countryDevice);
 
         Boulangerie saved = repository.saveAndFlush(boulangerie);
 
         return toResponse(saved);
+    }
+
+    public void modifierDepuisOnboarding(UUID boulangerieUuid, String nom, String telephone, String adresse) {
+        UUID countryCode = referentielService.recupererSenegalUUID();
+        UUID countryDevice = referentielService.recupererDeviseXOF();
+        Boulangerie boulangerie = findBoulangerieByUuid(boulangerieUuid);
+        boulangerie.setNom(nom);
+        boulangerie.setTelephone(telephone);
+        boulangerie.setAdresse(adresse);
+        boulangerie.setPaysUuid(countryCode);
+        boulangerie.setDeviseUuid(countryDevice);
+
+        repository.saveAndFlush(boulangerie);
     }
 
 
@@ -97,7 +111,9 @@ public class BoulangerieService {
     }
 
     public Page<BoulangerieListResponse> rechercher(String nom, String raisonSociale, UUID regionUuid, Pageable pageable) {
-        return repository.rechercher(normaliser(nom), normaliser(raisonSociale), regionUuid, pageable)
+        String name = StringUtils.normaliserChamps(nom);
+        String socialIdentity = StringUtils.normaliserChamps(raisonSociale);
+        return repository.rechercher(name, socialIdentity, regionUuid, pageable)
             .map(this::toListResponse);
     }
 
@@ -107,11 +123,6 @@ public class BoulangerieService {
             referentielService.verifierRegionExiste(regionUuid);
         }
         referentielService.verifierDeviseExiste(deviseUuid);
-    }
-
-    private String normaliser(String value) {
-        return value == null || value.isBlank()
-            ? null : value.trim();
     }
 
     private BoulangerieResponse toResponse(Boulangerie boulangerie) {
@@ -148,4 +159,5 @@ public class BoulangerieService {
         );
 
     }
+
 }

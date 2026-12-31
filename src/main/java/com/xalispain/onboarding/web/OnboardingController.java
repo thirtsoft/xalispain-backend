@@ -1,8 +1,10 @@
 package com.xalispain.onboarding.web;
 
 import com.xalispain.onboarding.application.dto.OnboardingBoulangerieRequest;
+import com.xalispain.onboarding.application.dto.OnboardingProduitsCaisseRequest;
 import com.xalispain.onboarding.application.dto.OnboardingRecapitulatifResponse;
 import com.xalispain.onboarding.application.dto.OnboardingResponse;
+import com.xalispain.onboarding.application.dto.OnboardingStockInitialRequest;
 import com.xalispain.onboarding.application.service.OnboardingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -12,10 +14,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/onboarding")
@@ -33,14 +33,25 @@ public class OnboardingController {
         return ResponseEntity.ok(service.rechercherPourUtilisateurConnecte());
     }
 
-    @PutMapping("/role")
-    public ResponseEntity<OnboardingResponse> choisirRole(@RequestParam UUID roleUuid) {
-        return ResponseEntity.ok(service.choisirRole(roleUuid));
+    @PutMapping("/boulangerie")
+    public ResponseEntity<OnboardingResponse> renseignerBoulangerie(
+        @Valid @RequestBody OnboardingBoulangerieRequest request
+    ) {
+        return ResponseEntity.ok(service.renseignerBoulangerie(request));
     }
 
-    @PutMapping("/boulangerie")
-    public ResponseEntity<OnboardingResponse> renseignerBoulangerie(@Valid @RequestBody OnboardingBoulangerieRequest request) {
-        return ResponseEntity.ok(service.renseignerBoulangerie(request));
+    @PutMapping("/produits-caisse")
+    public ResponseEntity<OnboardingResponse> renseignerProduitsEtCaisse(
+        @Valid @RequestBody OnboardingProduitsCaisseRequest request
+    ) {
+        return ResponseEntity.ok(service.renseignerProduitsEtCaisse(request));
+    }
+
+    @PutMapping("/stock-initial")
+    public ResponseEntity<OnboardingResponse> renseignerStockInitial(
+        @Valid @RequestBody OnboardingStockInitialRequest request
+    ) {
+        return ResponseEntity.ok(service.renseignerStockInitial(request));
     }
 
     @GetMapping("/recapitulatif")
@@ -52,5 +63,4 @@ public class OnboardingController {
     public ResponseEntity<OnboardingResponse> finaliserOnboarding() {
         return ResponseEntity.ok(service.finaliserOnboarding());
     }
-
 }

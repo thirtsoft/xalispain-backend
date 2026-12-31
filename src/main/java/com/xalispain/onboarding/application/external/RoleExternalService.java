@@ -4,8 +4,14 @@ import java.util.UUID;
 
 public interface RoleExternalService {
 
-    RoleOnboardingInfo rechercherRoleDisponible(UUID roleUuid);
+    RoleOnboardingInfo creerRoleProprietaire(
+        UUID boulangerieUuid
+    );
 
-    record RoleOnboardingInfo(UUID uuid, String code, String libelle) {
+    record RoleOnboardingInfo(
+        UUID uuid,
+        String code,
+        String libelle
+    ) {
     }
 }

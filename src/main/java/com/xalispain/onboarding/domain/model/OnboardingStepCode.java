@@ -3,7 +3,7 @@ package com.xalispain.onboarding.domain.model;
 
 public enum OnboardingStepCode {
 
-    CHOIX_ROLE,
+    INITIALISATION_ONBOARDING,
 
     INFORMATIONS_BOULANGERIE,
 

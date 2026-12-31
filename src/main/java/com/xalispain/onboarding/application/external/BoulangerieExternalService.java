@@ -4,19 +4,21 @@ import java.util.UUID;
 
 public interface BoulangerieExternalService {
 
-    BoulangerieOnboardingInfo creer(
-            String nom,
-            String telephone,
-            String email,
-            String adresse,
-            String type
+    BoulangerieOnboardingInfo creerPourOnboarding(
+        UUID utilisateurUuid,
+        String nom, String telephone, String adresse, String modeVente
+    );
+
+    void modifierPourOnboarding(
+        UUID boulangerieUuid,
+        String nom, String telephone, String adresse, String modeVente
     );
 
     record BoulangerieOnboardingInfo(
-            UUID uuid,
-            String code,
-            String nom,
-            String type
+        UUID uuid,
+        String nom,
+        String telephone,
+        String address
     ) {
     }
 }

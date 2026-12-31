@@ -10,5 +10,7 @@ public interface PaysRepository extends JpaRepository<Pays, Long> {
 
     Optional<Pays> findByUuid(UUID uuid);
 
+    Optional<Pays> findByCode(String code);
+
     boolean existsByUuid(UUID uuid);
 }
