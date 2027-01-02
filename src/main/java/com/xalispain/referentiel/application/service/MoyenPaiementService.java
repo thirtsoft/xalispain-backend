@@ -3,6 +3,7 @@ package com.xalispain.referentiel.application.service;
 import com.xalispain.referentiel.application.dto.MoyenPaiementResponse;
 import com.xalispain.referentiel.domain.model.MoyenPaiement;
 import com.xalispain.referentiel.infrastructure.persistence.MoyenPaiementRepository;
+import com.xalispain.shared.persistence.RecordStatus;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -17,6 +18,7 @@ public class MoyenPaiementService {
     public List<MoyenPaiementResponse> listerMoyenPaiements() {
         return moyenPaiementRepository.findAll()
             .stream()
+            .filter(moyenPaiement -> moyenPaiement.getRecordStatus() == RecordStatus.ACTIVE)
             .map(this::toResponse)
             .toList();
     }

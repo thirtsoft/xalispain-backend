@@ -1,6 +1,8 @@
 package com.xalispain.onboarding.application.service;
 
-import com.xalispain.caisse.application.external.CaisseRestService;
+import com.xalispain.boulangerie.application.external.BoulangerieExternalService;
+import com.xalispain.boulangerie.application.external.dto.BoulangerieOnboardingInfo;
+import com.xalispain.caisse.application.external.CaisseExternalService;
 import com.xalispain.caisse.application.external.OnboardingMoyenPaiementCommand;
 import com.xalispain.onboarding.application.dto.OnboardingBoulangerieRequest;
 import com.xalispain.onboarding.application.dto.OnboardingProduitsCaisseRequest;
@@ -8,22 +10,27 @@ import com.xalispain.onboarding.application.dto.OnboardingRecapitulatifFonctionn
 import com.xalispain.onboarding.application.dto.OnboardingRecapitulatifResponse;
 import com.xalispain.onboarding.application.dto.OnboardingResponse;
 import com.xalispain.onboarding.application.dto.OnboardingStockInitialRequest;
-import com.xalispain.onboarding.application.external.BoulangerieExternalService;
-import com.xalispain.onboarding.application.external.MemberBoulangerExternalService;
 import com.xalispain.onboarding.domain.exception.OnboardingNotFoundException;
 import com.xalispain.onboarding.domain.model.Onboarding;
 import com.xalispain.onboarding.domain.model.OnboardingStatus;
 import com.xalispain.onboarding.domain.model.OnboardingStepCode;
 import com.xalispain.onboarding.infrastructure.persistence.OnboardingRepository;
+import com.xalispain.production.application.external.ProductionExternalService;
 import com.xalispain.production.application.external.ProductionOnboardingCommand;
-import com.xalispain.production.application.external.ProductionRestService;
-import com.xalispain.produit.application.external.ProduitOnboardingCommand;
-import com.xalispain.produit.application.external.ProduitRestService;
+import com.xalispain.produit.application.external.ProduitExternalService;
+import com.xalispain.produit.application.external.StockProduitExternalService;
+import com.xalispain.produit.application.external.dto.OnboardingStockInitialIngredientCommand;
+import com.xalispain.produit.application.external.dto.ProduitOnboardingCommand;
 import com.xalispain.shared.exception.BusinessException;
 import com.xalispain.shared.exception.ErrorCode;
 import com.xalispain.shared.service.CommonService;
 import com.xalispain.shared.tenant.BoulangerieContext;
 import com.xalispain.shared.utilis.StringUtils;
+import com.xalispain.utilisateur.application.external.MemberBoulangerExternalService;
+import com.xalispain.utilisateur.application.external.RoleBoulangerieExternalService;
+import com.xalispain.utilisateur.application.external.UtilisateurExternalService;
+import com.xalispain.utilisateur.application.external.dto.OnboardingRoleBoulangerieInfo;
+import com.xalispain.utilisateur.application.external.dto.UtilisateurExternalInfo;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,29 +45,38 @@ public class OnboardingService {
     private final OnboardingRepository onboardingRepository;
     private final CommonService commonService;
     private final BoulangerieExternalService boulangerieExternalService;
+    private final ProduitExternalService produitExternalService;
+    private final ProductionExternalService productionExternalService;
+    private final CaisseExternalService caisseExternalService;
+    private final RoleBoulangerieExternalService roleBoulangerieExternalService;
     private final MemberBoulangerExternalService memberBoulangerExternalService;
-    private final ProduitRestService produitRestService;
-    private final ProductionRestService productionRestService;
-    private final CaisseRestService caisseRestService;
+    private final StockProduitExternalService stockProduitExternalService;
+    private final UtilisateurExternalService utilisateurExternalService;
+
     private final Clock clock;
 
     public OnboardingService(
         OnboardingRepository onboardingRepository,
         CommonService commonService,
         BoulangerieExternalService boulangerieExternalService,
+        ProduitExternalService produitExternalService,
+        ProductionExternalService productionExternalService,
+        CaisseExternalService caisseExternalService,
+        RoleBoulangerieExternalService roleBoulangerieExternalService,
         MemberBoulangerExternalService memberBoulangerExternalService,
-        ProduitRestService produitRestService,
-        ProductionRestService productionRestService,
-        CaisseRestService caisseRestService,
+        StockProduitExternalService stockProduitExternalService, UtilisateurExternalService utilisateurExternalService,
         Clock clock
     ) {
         this.onboardingRepository = onboardingRepository;
         this.commonService = commonService;
         this.boulangerieExternalService = boulangerieExternalService;
+        this.caisseExternalService = caisseExternalService;
+        this.produitExternalService = produitExternalService;
+        this.productionExternalService = productionExternalService;
+        this.roleBoulangerieExternalService = roleBoulangerieExternalService;
         this.memberBoulangerExternalService = memberBoulangerExternalService;
-        this.caisseRestService = caisseRestService;
-        this.produitRestService = produitRestService;
-        this.productionRestService = productionRestService;
+        this.stockProduitExternalService = stockProduitExternalService;
+        this.utilisateurExternalService = utilisateurExternalService;
         this.clock = clock;
     }
 
@@ -88,6 +104,7 @@ public class OnboardingService {
 
     @Transactional
     public OnboardingResponse mettreAJourEtape(UUID utilisateurUuid, OnboardingStepCode stepCode) {
+
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
 
         if (onboarding.getOnboardingStatus() == OnboardingStatus.TERMINE) {
@@ -112,8 +129,11 @@ public class OnboardingService {
 
     @Transactional
     public OnboardingResponse terminer(UUID utilisateurUuid, UUID boulangerieUuid) {
+
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
+
         Instant now = Instant.now(clock);
+
         onboarding.setBoulangerieUuid(boulangerieUuid);
         onboarding.setOnboardingStatus(OnboardingStatus.TERMINE);
         onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
@@ -155,11 +175,13 @@ public class OnboardingService {
 
     public OnboardingResponse rechercherPourUtilisateurConnecte() {
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
+
         return rechercherParUtilisateur(utilisateurUuid);
     }
 
     @Transactional
     public OnboardingResponse renseignerBoulangerie(OnboardingBoulangerieRequest request) {
+
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
 
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
@@ -180,27 +202,24 @@ public class OnboardingService {
             try {
                 BoulangerieContext.clear();
 
-                BoulangerieExternalService.BoulangerieOnboardingInfo boulangerie =
-                    boulangerieExternalService.creerPourOnboarding(
-                        utilisateurUuid, nom, telephone, adresse, modeVente
-                    );
+                BoulangerieOnboardingInfo boulangerie = boulangerieExternalService
+                    .creerPourOnboarding(
+                        utilisateurUuid, nom, telephone, adresse, modeVente);
 
                 boulangerieUuid = boulangerie.uuid();
 
                 BoulangerieContext.setBoulangerieUuid(boulangerieUuid);
 
-//                RoleExternalService.RoleOnboardingInfo role = roleExternalService
-//                    .creerRoleProprietaire(boulangerieUuid);
+                OnboardingRoleBoulangerieInfo role = roleBoulangerieExternalService
+                    .creerRoleProprietaire(boulangerieUuid);
 
                 memberBoulangerExternalService.creerMembreBoulangerie(
-                    utilisateurUuid, boulangerieUuid, null
+                    utilisateurUuid, boulangerieUuid, role.uuid()
                 );
 
             } finally {
                 BoulangerieContext.clear();
             }
-
-            onboarding.setBoulangerieUuid(boulangerieUuid);
 
         } else {
 
@@ -209,7 +228,10 @@ public class OnboardingService {
 
                 boulangerieExternalService.modifierPourOnboarding(
                     boulangerieUuid,
-                    nom, telephone, adresse, modeVente
+                    nom,
+                    telephone,
+                    adresse,
+                    modeVente
                 );
 
             } finally {
@@ -240,20 +262,17 @@ public class OnboardingService {
 
         verifierOnboardingModifiable(onboarding);
 
-        verifierInformationsBoulangerieSeule(
-            onboarding.getNomBoulangerie(),
-            onboarding.getTelephoneBoulangerie()
-        );
+        verifierInformationsBoulangerieSeule(onboarding.getNomBoulangerie(), onboarding.getTelephoneBoulangerie());
 
         if (request.produits() == null || request.produits().isEmpty()) {
+
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
                 "Au moins un produit doit être sélectionné."
             );
         }
 
-        if (request.moyensPaiement() == null
-            || request.moyensPaiement().isEmpty()) {
+        if (request.moyensPaiement() == null || request.moyensPaiement().isEmpty()) {
 
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
@@ -265,34 +284,38 @@ public class OnboardingService {
 
         List<ProduitOnboardingCommand> produits = request.produits()
             .stream()
-            .map(produit -> new ProduitOnboardingCommand(
-                produit.code(),
-                produit.nom(),
-                produit.prix(),
-                produit.unite(),
-                produit.categorieProduitCode()
-            ))
+            .map(produit ->
+                new ProduitOnboardingCommand(
+                    produit.code(),
+                    produit.nom(),
+                    produit.prix(),
+                    produit.categorieProduitCode()
+                )
+            )
             .toList();
 
-        List<ProduitRestService.ProduitOnboardingInfo> produitsEnregistres =
-            produitRestService.enregistrerDepuisOnboarding(boulangerieUuid, produits);
+        List<ProduitExternalService.ProduitOnboardingInfo> produitsEnregistres =
+            produitExternalService.enregistrerDepuisOnboarding(boulangerieUuid, produits);
 
         List<ProductionOnboardingCommand> productions = request.produits()
             .stream()
             .map(produit -> {
 
-                ProduitRestService.ProduitOnboardingInfo produitEnregistre =
-                    produitsEnregistres.stream()
-                        .filter(info ->
-                            info.code().equals(StringUtils.normaliserChamps(produit.code())))
-                        .findFirst()
-                        .orElseThrow(() ->
-                            new BusinessException(
-                                ErrorCode.RESOURCE_NOT_FOUND,
-                                "Produit introuvable après son enregistrement : "
-                                    + produit.code()
-                            )
-                        );
+                ProduitExternalService.ProduitOnboardingInfo
+                    produitEnregistre = produitsEnregistres
+                    .stream()
+                    .filter(info ->
+                        info.code().equals(StringUtils.normaliserChamps(produit.code()))
+                    )
+                    .findFirst()
+                    .orElseThrow(() ->
+                        new BusinessException(
+                            ErrorCode.RESOURCE_NOT_FOUND,
+                            "Produit introuvable après son " +
+                                "enregistrement : "
+                                + produit.code()
+                        )
+                    );
 
                 return new ProductionOnboardingCommand(
                     produitEnregistre.uuid(),
@@ -301,7 +324,9 @@ public class OnboardingService {
             })
             .toList();
 
-        productionRestService.enregistrerDepuisOnboarding(boulangerieUuid, utilisateurUuid, productions);
+        productionExternalService.enregistrerDepuisOnboarding(
+            boulangerieUuid, utilisateurUuid, productions
+        );
 
         List<OnboardingMoyenPaiementCommand> moyensPaiement = request.moyensPaiement()
             .stream()
@@ -309,7 +334,7 @@ public class OnboardingService {
                 new OnboardingMoyenPaiementCommand(moyenPaiement.code()))
             .toList();
 
-        caisseRestService.configurerDepuisOnboarding(boulangerieUuid, moyensPaiement);
+        caisseExternalService.configurerDepuisOnboarding(boulangerieUuid, moyensPaiement);
 
         onboarding.setCurrentStep(OnboardingStepCode.PRODUITS_ET_CAISSE);
 
@@ -318,41 +343,54 @@ public class OnboardingService {
         return toResponse(onboarding);
     }
 
-
     @Transactional
     public OnboardingResponse renseignerStockInitial(OnboardingStockInitialRequest request) {
+
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
 
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
 
         verifierOnboardingModifiable(onboarding);
+
         verifierInformationsBoulangerieSeule(
             onboarding.getNomBoulangerie(),
             onboarding.getTelephoneBoulangerie()
         );
 
-//        if (request.articles() == null) {
-//            throw new BusinessException(
-//                ErrorCode.BUSINESS_ERROR,
-//                "Les articles de stock sont obligatoires."
-//            );
-//        }
+        boolean stockRenseigne = request != null
+            && request.ingredients() != null
+            && !request.ingredients().isEmpty();
 
-        /*
-         * Le stock initial est optionnel fonctionnellement.
-         *
-         * Si aucun article n'est renseigné, l'étape reste valide.
-         * Les articles renseignés seront transmis au module Stock
-         * lorsque sa façade d'application sera branchée.
-         */
+        if (stockRenseigne) {
 
-        onboarding.setCurrentStep(OnboardingStepCode.STOCK_INITIAL);
+            List<OnboardingStockInitialIngredientCommand> ingredients = request.ingredients()
+                .stream()
+                .map(ingredient ->
+                    new OnboardingStockInitialIngredientCommand(
+                        ingredient.ingredientReferentielUuid(),
+                        ingredient.quantite(),
+                        ingredient.uniteStock()
+                    )
+                )
+                .toList();
+
+            stockProduitExternalService.initialiserStockDepuisOnboarding(
+                onboarding.getBoulangerieUuid(), ingredients
+            );
+
+            onboarding.setCurrentStep(OnboardingStepCode.STOCK_INITIAL);
+
+        } else {
+
+            onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+        }
 
         preparerPourModification(onboarding);
 
         return toResponse(onboarding);
     }
 
+    @Transactional
     public OnboardingRecapitulatifResponse rechercherRecapitulatif() {
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
 
@@ -361,33 +399,34 @@ public class OnboardingService {
         verifierOnboardingModifiable(onboarding);
         verifierDonneesCompletesPourRecapitulatif(onboarding);
 
-        List<OnboardingRecapitulatifFonctionnaliteResponse> fonctionnalites =
-            List.of();
+        if (onboarding.getCurrentStep() == OnboardingStepCode.STOCK_INITIAL) {
+            onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
+            onboarding.setLastActivityAt(Instant.now(clock));
+        }
+
+        OnboardingRoleBoulangerieInfo role = roleBoulangerieExternalService.rechercherRoleProprietaire(
+            onboarding.getBoulangerieUuid()
+        );
+
+        UtilisateurExternalInfo utilisateur = utilisateurExternalService.rechercherParUuid(utilisateurUuid);
+
+        List<OnboardingRecapitulatifFonctionnaliteResponse> fonctionnalites = List.of();
 
         return new OnboardingRecapitulatifResponse(
-            null,
-            null,
-            null,
+            role.uuid(),
+            role.code(),
+            role.libelle(),
             onboarding.getNomBoulangerie(),
             onboarding.getTelephoneBoulangerie(),
+            utilisateur.email(),
             onboarding.getAdresseBoulangerie(),
-            null,
-
-            //    onboarding.getModeVente(),
             fonctionnalites
         );
     }
 
-    /**
-     * Finalisation de l'onboarding.
-     * <p>
-     * 1. Création de la boulangerie
-     * 2. Création automatique du rôle PROPRIETAIRE
-     * 3. Création du membre de la boulangerie
-     * 4. Finalisation de l'onboarding
-     */
     @Transactional
     public OnboardingResponse finaliserOnboarding() {
+
         UUID utilisateurUuid = commonService.getCurrentUserUuid();
 
         Onboarding onboarding = trouverParUtilisateur(utilisateurUuid);
@@ -395,58 +434,10 @@ public class OnboardingService {
         verifierOnboardingModifiable(onboarding);
         verifierDonneesCompletesPourFinalisation(onboarding);
 
-        UUID boulangerieUuid = onboarding.getBoulangerieUuid();
-
-        if (boulangerieUuid == null) {
-
-            BoulangerieExternalService.BoulangerieOnboardingInfo boulangerie =
-                boulangerieExternalService.creerPourOnboarding(
-                    commonService.getCurrentUserUuid(),
-                    onboarding.getNomBoulangerie(),
-                    onboarding.getTelephoneBoulangerie(),
-                    onboarding.getAdresseBoulangerie(),
-                    null
-                    // onboarding.getModeVente()
-                );
-
-            boulangerieUuid = boulangerie.uuid();
-
-            onboarding.setBoulangerieUuid(boulangerieUuid);
-        }
-
-        try {
-            BoulangerieContext.setBoulangerieUuid(boulangerieUuid);
-
-            /*
-             * Le propriétaire est créé automatiquement.
-             *
-             * Le rôle n'est donc plus sélectionné dans l'onboarding.
-             */
-//            RoleExternalService.RoleOnboardingInfo role =
-//                roleExternalService.creerRoleProprietaire(
-//                    boulangerieUuid
-//                );
-
-//            utilisateurExternalService.creerMembreBoulangerie(
-//                utilisateurUuid,
-//                boulangerieUuid,
-//                role.uuid()
-//            );
-
-        } finally {
-            BoulangerieContext.clear();
-        }
-
         Instant now = Instant.now(clock);
 
-        onboarding.setOnboardingStatus(
-            OnboardingStatus.TERMINE
-        );
-
-        onboarding.setCurrentStep(
-            OnboardingStepCode.VALIDATION
-        );
-
+        onboarding.setOnboardingStatus(OnboardingStatus.TERMINE);
+        onboarding.setCurrentStep(OnboardingStepCode.VALIDATION);
         onboarding.setCompletedAt(now);
         onboarding.setLastActivityAt(now);
         onboarding.setErrorCode(null);
@@ -456,7 +447,9 @@ public class OnboardingService {
     }
 
     private void verifierOnboardingModifiable(Onboarding onboarding) {
+
         if (onboarding.getOnboardingStatus() == OnboardingStatus.TERMINE) {
+
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
                 "L'onboarding est déjà terminé."
@@ -464,6 +457,7 @@ public class OnboardingService {
         }
 
         if (onboarding.getOnboardingStatus() == OnboardingStatus.ABANDONNE) {
+
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
                 "Cet onboarding a été abandonné."
@@ -510,45 +504,40 @@ public class OnboardingService {
         }
     }
 
+    private void verifierDonneesCompletesPourRecapitulatif(Onboarding onboarding) {
+        verifierInformationsBoulangerieSeule(onboarding.getNomBoulangerie(), onboarding.getTelephoneBoulangerie());
 
-    private void verifierDonneesCompletesPourRecapitulatif(
-        Onboarding onboarding
-    ) {
-        verifierInformationsBoulangerieSeule(
-            onboarding.getNomBoulangerie(),
-            onboarding.getTelephoneBoulangerie()
-        );
+        if (onboarding.getBoulangerieUuid() == null) {
+            throw new BusinessException(
+                ErrorCode.BUSINESS_ERROR,
+                "La boulangerie doit être créée avant le récapitulatif."
+            );
+        }
     }
 
-    private void verifierDonneesCompletesPourFinalisation(
-        Onboarding onboarding
-    ) {
-        verifierInformationsBoulangerieSeule(
-            onboarding.getNomBoulangerie(),
-            onboarding.getTelephoneBoulangerie()
-        );
+    private void verifierDonneesCompletesPourFinalisation(Onboarding onboarding) {
+        verifierInformationsBoulangerieSeule(onboarding.getNomBoulangerie(), onboarding.getTelephoneBoulangerie());
+
+        if (onboarding.getBoulangerieUuid() == null) {
+            throw new BusinessException(
+                ErrorCode.BUSINESS_ERROR,
+                "La boulangerie doit être créée avant la finalisation."
+            );
+        }
 
         if (onboarding.getCurrentStep()
             != OnboardingStepCode.VALIDATION) {
 
             throw new BusinessException(
                 ErrorCode.BUSINESS_ERROR,
-                "Les étapes de l'onboarding doivent être terminées avant la finalisation."
+                "L'onboarding doit être prêt pour la validation."
             );
         }
     }
 
-    private void preparerPourModification(
-        Onboarding onboarding
-    ) {
-        onboarding.setOnboardingStatus(
-            OnboardingStatus.EN_COURS
-        );
-
-        onboarding.setLastActivityAt(
-            Instant.now(clock)
-        );
-
+    private void preparerPourModification(Onboarding onboarding) {
+        onboarding.setOnboardingStatus(OnboardingStatus.EN_COURS);
+        onboarding.setLastActivityAt(Instant.now(clock));
         onboarding.setCompletedAt(null);
         onboarding.setErrorCode(null);
         onboarding.setErrorMessage(null);
@@ -556,9 +545,7 @@ public class OnboardingService {
 
     private Onboarding trouverParUtilisateur(UUID utilisateurUuid) {
         return onboardingRepository.findByUtilisateurUuid(utilisateurUuid)
-            .orElseThrow(
-                () -> new OnboardingNotFoundException(utilisateurUuid)
-            );
+            .orElseThrow(() -> new OnboardingNotFoundException(utilisateurUuid));
     }
 
     public OnboardingResponse rechercherParUtilisateurOuNull(UUID utilisateurUuid) {

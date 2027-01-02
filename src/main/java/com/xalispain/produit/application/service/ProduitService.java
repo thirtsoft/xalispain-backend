@@ -1,7 +1,6 @@
 package com.xalispain.produit.application.service;
 
-import com.xalispain.produit.application.external.ProduitOnboardingCommand;
-import com.xalispain.produit.application.external.ProduitRestService;
+import com.xalispain.produit.application.dto.ProduitEnregistrementCommand;
 import com.xalispain.produit.domain.model.Produit;
 import com.xalispain.produit.infrastructure.persistence.ProduitRepository;
 import com.xalispain.referentiel.application.external.ReferentielRestService;
@@ -32,8 +31,9 @@ public class ProduitService {
     }
 
     @Transactional
-    public List<ProduitRestService.ProduitOnboardingInfo> enregistrerDepuisOnboarding(
-        UUID boulangerieUuid, List<ProduitOnboardingCommand> produits
+    public List<Produit> enregistrerDepuisOnboarding(
+        UUID boulangerieUuid,
+        List<ProduitEnregistrementCommand> produits
     ) {
         verifierBoulangerie(boulangerieUuid);
         verifierProduits(produits);
@@ -45,14 +45,13 @@ public class ProduitService {
             .toList();
     }
 
-    private ProduitRestService.ProduitOnboardingInfo enregistrerOuModifierProduit(
-        UUID boulangerieUuid,
-        ProduitOnboardingCommand request
-    ) {
+    private Produit enregistrerOuModifierProduit(UUID boulangerieUuid, ProduitEnregistrementCommand request) {
+
         String code = StringUtils.normaliserChamps(request.code());
 
-        Produit produit = produitRepository.findByBoulangerieUuidAndCode(
-            boulangerieUuid, code).orElseGet(Produit::new);
+        Produit produit = produitRepository
+            .findByBoulangerieUuidAndCode(boulangerieUuid, code)
+            .orElseGet(Produit::new);
 
         if (produit.getUuid() == null) {
             initialiserNouveauProduit(produit, boulangerieUuid, code);
@@ -60,12 +59,9 @@ public class ProduitService {
 
         produit.setNom(StringUtils.normaliserChamps(request.nom()));
         produit.setPrixVente(BigDecimal.valueOf(request.prix()));
-        produit.setUnite(StringUtils.normaliserChamps(request.unite()));
         produit.setCategorieProduitUuid(getCategorieProduitUuid(request.categorieProduitCode()));
 
-        Produit saved = produitRepository.save(produit);
-
-        return new ProduitRestService.ProduitOnboardingInfo(saved.getUuid(), saved.getCode());
+        return produitRepository.save(produit);
     }
 
     private void initialiserNouveauProduit(Produit produit, UUID boulangerieUuid, String code) {
@@ -73,9 +69,8 @@ public class ProduitService {
         produit.setCode(code);
 
         produit.setEstRevendu(false);
-        produit.setGereStock(true);
-        produit.setStockActuel(BigDecimal.ZERO);
-        produit.setSeuilAlerte(BigDecimal.ZERO);
+        produit.setDureeConservationJours(1);
+        produit.setCoutAchat(BigDecimal.ZERO);
         produit.setActif(true);
     }
 
@@ -88,7 +83,7 @@ public class ProduitService {
         }
     }
 
-    private void verifierProduits(List<ProduitOnboardingCommand> produits) {
+    private void verifierProduits(List<ProduitEnregistrementCommand> produits) {
         if (produits == null || produits.isEmpty()) {
             throw new BusinessException(
                 ErrorCode.CONFLICT,
@@ -97,16 +92,15 @@ public class ProduitService {
         }
     }
 
-    private void verifierCodesUniques(List<ProduitOnboardingCommand> produits) {
+    private void verifierCodesUniques(List<ProduitEnregistrementCommand> produits) {
         Set<String> codes = new HashSet<>();
-        for (ProduitOnboardingCommand produit : produits) {
-            String code = StringUtils.normaliserChamps(produit.code());
 
+        for (ProduitEnregistrementCommand produit : produits) {
+            String code = StringUtils.normaliserChamps(produit.code());
             if (!codes.add(code)) {
                 throw new BusinessException(
                     ErrorCode.CONFLICT,
-                    "Le produit '" + code
-                        + "' est présent plusieurs fois."
+                    "Le produit '" + code + "' est présent plusieurs fois."
                 );
             }
         }

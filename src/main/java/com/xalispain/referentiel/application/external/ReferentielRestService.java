@@ -2,6 +2,7 @@ package com.xalispain.referentiel.application.external;
 
 import com.xalispain.referentiel.infrastructure.persistence.CategoryProduitRepository;
 import com.xalispain.referentiel.infrastructure.persistence.DeviseRepository;
+import com.xalispain.referentiel.infrastructure.persistence.IngredientReferentielRepository;
 import com.xalispain.referentiel.infrastructure.persistence.MoyenPaiementRepository;
 import com.xalispain.referentiel.infrastructure.persistence.PaysRepository;
 import com.xalispain.referentiel.infrastructure.persistence.RegionRepository;
@@ -13,24 +14,25 @@ import org.springframework.stereotype.Service;
 
 import java.util.UUID;
 
+import static com.xalispain.shared.utilis.Constants.DEFAULT_COUNTRY;
+import static com.xalispain.shared.utilis.Constants.DEFAULT_DEVICE;
+
 @Service
 @RequiredArgsConstructor
 public class ReferentielRestService {
-
-    private static final String COUNTRY = "SEN";
-    private static final String DEVICE = "XOF";
 
     private final PaysRepository paysRepository;
     private final RegionRepository regionRepository;
     private final DeviseRepository deviseRepository;
     private final CategoryProduitRepository categoryProduitRepository;
     private final MoyenPaiementRepository moyenPaiementRepository;
+    private final IngredientReferentielRepository  ingredientReferentielRepository;
 
     public UUID recupererSenegalUUID() {
-        return paysRepository.findByCode(COUNTRY).orElseThrow(() ->
+        return paysRepository.findByCode(DEFAULT_COUNTRY).orElseThrow(() ->
             new BusinessException(
                 ErrorCode.RESOURCE_NOT_FOUND,
-                "Pays Sénégal introuvable : " + COUNTRY
+                "Pays Sénégal introuvable : " + DEFAULT_COUNTRY
             )
         ).getUuid();
     }
@@ -81,10 +83,10 @@ public class ReferentielRestService {
     }
 
     public UUID recupererDeviseXOF() {
-        return deviseRepository.findByCode(DEVICE).orElseThrow(() ->
+        return deviseRepository.findByCode(DEFAULT_DEVICE).orElseThrow(() ->
             new BusinessException(
                 ErrorCode.RESOURCE_NOT_FOUND,
-                "Devise XOF introuvable : " + DEVICE
+                "Devise XOF introuvable : " + DEFAULT_DEVICE
             )
         ).getUuid();
     }
@@ -107,5 +109,18 @@ public class ReferentielRestService {
                     "Moyen paiement produit introuvable avec ce code : " + code
                 )
             ).getUuid();
+    }
+
+
+    
+
+    public void verifierIngredientExiste(UUID uuid) {
+        ingredientReferentielRepository.findByUuid(uuid)
+            .orElseThrow(() ->
+                new BusinessException(
+                    ErrorCode.RESOURCE_NOT_FOUND,
+                    "Ingrédient référentiel introuvable avec ce code : " + uuid
+                )
+            );
     }
 }

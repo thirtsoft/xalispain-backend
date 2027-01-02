@@ -18,10 +18,6 @@ public record OnboardingProduitRequest(
     @Min(value = 0, message = "Le prix ne peut pas être négatif.")
     Integer prix,
 
-    @NotBlank(message = "L'unité du produit est obligatoire.")
-    @Size(max = 30, message = "L'unité ne peut pas dépasser 30 caractères.")
-    String unite,
-
     @NotBlank(message = "La catégorie du produit est obligatoire.")
     String categorieProduitCode,
 

@@ -14,12 +14,6 @@ public record OnboardingRecapitulatifResponse(
     String email,
     String adresse,
 
-//        UUID planUuid,
-//        String planCode,
-//        String planNom,
-//        BigDecimal prixMensuel,
-//        Integer nombreUtilisateursMax,
-
     List<OnboardingRecapitulatifFonctionnaliteResponse> fonctionnalites
 
 ) {

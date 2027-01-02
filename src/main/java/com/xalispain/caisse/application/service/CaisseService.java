@@ -1,6 +1,6 @@
 package com.xalispain.caisse.application.service;
 
-import com.xalispain.caisse.application.external.OnboardingMoyenPaiementCommand;
+import com.xalispain.caisse.application.dto.MoyenPaiementConfigurationCommand;
 import com.xalispain.caisse.domain.model.CaissePhysique;
 import com.xalispain.caisse.domain.model.MoyenPaiementBoulangerie;
 import com.xalispain.caisse.infrastructure.persistence.CaissePhysiqueRepository;
@@ -8,18 +8,17 @@ import com.xalispain.caisse.infrastructure.persistence.MoyenPaiementBoulangerieR
 import com.xalispain.referentiel.application.external.ReferentielRestService;
 import com.xalispain.shared.exception.BusinessException;
 import com.xalispain.shared.exception.ErrorCode;
-import com.xalispain.shared.tenant.BoulangerieContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.UUID;
 
+import static com.xalispain.shared.utilis.Constants.CODE_CAISSE_PRINCIPALE;
+import static com.xalispain.shared.utilis.Constants.NOM_CAISSE_PRINCIPALE;
+
 @Service
 public class CaisseService {
-
-    private static final String CODE_CAISSE_PRINCIPALE = "CAISSE-1";
-    private static final String NOM_CAISSE_PRINCIPALE = "Caisse principale";
 
     private final CaissePhysiqueRepository caissePhysiqueRepository;
     private final MoyenPaiementBoulangerieRepository moyenPaiementBoulangerieRepository;
@@ -36,9 +35,20 @@ public class CaisseService {
     }
 
     @Transactional
-    public void configurerDepuisOnboarding(
+    public void configurer(
         UUID boulangerieUuid,
-        List<OnboardingMoyenPaiementCommand> moyensPaiement
+        List<MoyenPaiementConfigurationCommand> moyensPaiement
+    ) {
+        verifierParametres(boulangerieUuid, moyensPaiement);
+
+        synchroniserMoyensPaiement(boulangerieUuid, moyensPaiement);
+
+        creerOuVerifierCaissePrincipale(boulangerieUuid);
+    }
+
+    private void verifierParametres(
+        UUID boulangerieUuid,
+        List<MoyenPaiementConfigurationCommand> moyensPaiement
     ) {
         if (boulangerieUuid == null) {
             throw new BusinessException(
@@ -53,25 +63,14 @@ public class CaisseService {
                 "Au moins un moyen de paiement doit être sélectionné."
             );
         }
-
-        BoulangerieContext.setBoulangerieUuid(boulangerieUuid);
-
-        try {
-            synchroniserMoyensPaiement(boulangerieUuid, moyensPaiement);
-
-            creerOuVerifierCaissePrincipale(boulangerieUuid);
-
-        } finally {
-            BoulangerieContext.clear();
-        }
     }
 
     private void synchroniserMoyensPaiement(
         UUID boulangerieUuid,
-        List<OnboardingMoyenPaiementCommand> moyensPaiement
+        List<MoyenPaiementConfigurationCommand> moyensPaiement
     ) {
         List<UUID> moyensSelectionnes = moyensPaiement.stream()
-            .map(OnboardingMoyenPaiementCommand::code)
+            .map(MoyenPaiementConfigurationCommand::code)
             .map(String::trim)
             .filter(code -> !code.isBlank())
             .distinct()
@@ -82,17 +81,16 @@ public class CaisseService {
             .findAllByBoulangerieUuid(boulangerieUuid);
 
         for (MoyenPaiementBoulangerie configuration : configurations) {
-            configuration.setActif(moyensSelectionnes.contains(configuration.getMoyenPaiementUuid()));
+            configuration.setActif(moyensSelectionnes.contains(configuration.getMoyenPaiementUuid())
+            );
         }
 
         moyenPaiementBoulangerieRepository.saveAll(configurations);
 
         for (UUID moyenPaiementUuid : moyensSelectionnes) {
-            boolean existe = configurations
-                .stream()
+            boolean existe = configurations.stream()
                 .anyMatch(configuration ->
-                    configuration.getMoyenPaiementUuid().equals(moyenPaiementUuid)
-                );
+                    configuration.getMoyenPaiementUuid().equals(moyenPaiementUuid));
 
             if (!existe) {
                 MoyenPaiementBoulangerie configuration = MoyenPaiementBoulangerie.builder()
@@ -106,14 +104,16 @@ public class CaisseService {
     }
 
     private void creerOuVerifierCaissePrincipale(UUID boulangerieUuid) {
-        caissePhysiqueRepository.findByBoulangerieUuidAndPrincipaleTrue(boulangerieUuid)
+        caissePhysiqueRepository
+            .findByBoulangerieUuidAndPrincipaleTrue(boulangerieUuid)
             .orElseGet(() ->
-                caissePhysiqueRepository.save(CaissePhysique.builder()
-                    .code(CODE_CAISSE_PRINCIPALE)
-                    .nom(NOM_CAISSE_PRINCIPALE)
-                    .active(true)
-                    .principale(true)
-                    .build()
+                caissePhysiqueRepository.save(
+                    CaissePhysique.builder()
+                        .code(CODE_CAISSE_PRINCIPALE)
+                        .nom(NOM_CAISSE_PRINCIPALE)
+                        .active(true)
+                        .principale(true)
+                        .build()
                 )
             );
     }

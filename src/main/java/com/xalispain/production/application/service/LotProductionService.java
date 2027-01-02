@@ -1,6 +1,6 @@
 package com.xalispain.production.application.service;
 
-import com.xalispain.production.application.external.ProductionOnboardingCommand;
+import com.xalispain.production.application.dto.LotProductionEnregistrementCommand;
 import com.xalispain.production.domain.model.LotProduction;
 import com.xalispain.production.domain.model.TypeFournee;
 import com.xalispain.production.infrastructure.persistence.LotProductionRepository;
@@ -30,9 +30,9 @@ public class LotProductionService {
     }
 
     @Transactional
-    public void enregistrerDepuisOnboarding(
+    public void enregistrer(
         UUID boulangerieUuid, UUID employeUuid,
-        List<ProductionOnboardingCommand> productions
+        List<LotProductionEnregistrementCommand> productions
     ) {
         verifierParametres(boulangerieUuid, employeUuid, productions);
 
@@ -40,18 +40,22 @@ public class LotProductionService {
         LocalTime heureProduction = LocalTime.now(clock);
         TypeFournee typeFournee = determinerTypeFournee(heureProduction);
 
-        for (ProductionOnboardingCommand production : productions) {
+        for (LotProductionEnregistrementCommand production : productions) {
             creerLotProduction(
-                boulangerieUuid, employeUuid,
-                production, dateProduction,
-                heureProduction, typeFournee
+                boulangerieUuid,
+                employeUuid,
+                production,
+                dateProduction,
+                heureProduction,
+                typeFournee
             );
         }
     }
 
     private void creerLotProduction(
-        UUID boulangerieUuid, UUID employeUuid,
-        ProductionOnboardingCommand command,
+        UUID boulangerieUuid,
+        UUID employeUuid,
+        LotProductionEnregistrementCommand command,
         LocalDate dateProduction,
         LocalTime heureProduction,
         TypeFournee typeFournee
@@ -93,9 +97,8 @@ public class LotProductionService {
     }
 
     private void verifierParametres(
-        UUID boulangerieUuid,
-        UUID employeUuid,
-        List<ProductionOnboardingCommand> productions
+        UUID boulangerieUuid, UUID employeUuid,
+        List<LotProductionEnregistrementCommand> productions
     ) {
         if (boulangerieUuid == null) {
             throw new BusinessException(
@@ -118,7 +121,8 @@ public class LotProductionService {
             );
         }
 
-        for (ProductionOnboardingCommand production : productions) {
+        for (LotProductionEnregistrementCommand production : productions) {
+
             if (production.produitUuid() == null) {
                 throw new BusinessException(
                     ErrorCode.VALIDATION_ERROR,

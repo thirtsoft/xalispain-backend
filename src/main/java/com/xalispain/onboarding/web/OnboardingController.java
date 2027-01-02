@@ -16,7 +16,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-
 @RestController
 @RequestMapping("/onboarding")
 @Validated
@@ -30,37 +29,49 @@ public class OnboardingController {
 
     @GetMapping("/me")
     public ResponseEntity<OnboardingResponse> rechercherPourUtilisateurConnecte() {
-        return ResponseEntity.ok(service.rechercherPourUtilisateurConnecte());
+        return ResponseEntity.ok(
+            service.rechercherPourUtilisateurConnecte()
+        );
     }
 
     @PutMapping("/boulangerie")
     public ResponseEntity<OnboardingResponse> renseignerBoulangerie(
         @Valid @RequestBody OnboardingBoulangerieRequest request
     ) {
-        return ResponseEntity.ok(service.renseignerBoulangerie(request));
+        return ResponseEntity.ok(
+            service.renseignerBoulangerie(request)
+        );
     }
 
     @PutMapping("/produits-caisse")
     public ResponseEntity<OnboardingResponse> renseignerProduitsEtCaisse(
         @Valid @RequestBody OnboardingProduitsCaisseRequest request
     ) {
-        return ResponseEntity.ok(service.renseignerProduitsEtCaisse(request));
+        return ResponseEntity.ok(
+            service.renseignerProduitsEtCaisse(request)
+        );
     }
 
     @PutMapping("/stock-initial")
     public ResponseEntity<OnboardingResponse> renseignerStockInitial(
         @Valid @RequestBody OnboardingStockInitialRequest request
     ) {
-        return ResponseEntity.ok(service.renseignerStockInitial(request));
+        return ResponseEntity.ok(
+            service.renseignerStockInitial(request)
+        );
     }
 
     @GetMapping("/recapitulatif")
     public ResponseEntity<OnboardingRecapitulatifResponse> rechercherRecapitulatif() {
-        return ResponseEntity.ok(service.rechercherRecapitulatif());
+        return ResponseEntity.ok(
+            service.rechercherRecapitulatif()
+        );
     }
 
     @PostMapping("/terminer")
     public ResponseEntity<OnboardingResponse> finaliserOnboarding() {
-        return ResponseEntity.ok(service.finaliserOnboarding());
+        return ResponseEntity.ok(
+            service.finaliserOnboarding()
+        );
     }
 }

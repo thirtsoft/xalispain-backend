@@ -4,12 +4,6 @@ import java.util.List;
 
 public record OnboardingStockInitialRequest(
 
-//    @NotNull(message = "Le stock initial est obligatoire.")
-//    @Valid
-//    List<OnboardingStockInitialItemRequest> articles
-
-    List<OnboardingIngredientStockInitialRequest> ingredients,
-
-    List<OnboardingConsommableStockInitialRequest> consommables
+    List<OnboardingIngredientStockInitialRequest> ingredients
 ) {
 }

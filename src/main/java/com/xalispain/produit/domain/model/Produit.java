@@ -43,29 +43,11 @@ public class Produit extends BoulangerieAwareEntity {
     @Column(name = "prix_vente", nullable = false, precision = 10, scale = 2)
     private BigDecimal prixVente;
 
-    @Column(name = "poids_g")
-    private Integer poidsG;
-
-    @Column(name = "unite", nullable = false, length = 30)
-    private String unite;
-
-    @Column(name = "production_journaliere_estimee")
-    private Integer productionJournaliereEstimee;
-
     @Column(name = "est_revendu", nullable = false)
     private boolean estRevendu;
 
     @Column(name = "cout_achat", precision = 10, scale = 2)
     private BigDecimal coutAchat;
-
-    @Column(name = "gere_stock", nullable = false)
-    private boolean gereStock;
-
-    @Column(name = "stock_actuel", nullable = false, precision = 12, scale = 3)
-    private BigDecimal stockActuel;
-
-    @Column(name = "seuil_alerte", precision = 12, scale = 3)
-    private BigDecimal seuilAlerte;
 
     @Column(name = "duree_conservation_jours")
     private Integer dureeConservationJours;

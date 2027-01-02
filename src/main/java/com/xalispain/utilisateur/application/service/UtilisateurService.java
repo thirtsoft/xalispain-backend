@@ -92,12 +92,6 @@ public class UtilisateurService {
         return toResponse(utilisateur);
     }
 
-    public void rattacherBoulangerie(UUID utilisateurUuid, UUID boulangerieUuid) {
-    }
-
-    public void affecterRole(UUID utilisateurUuid, UUID roleUuid) {
-    }
-
     public UtilisateurResponse rechercherParUuid(UUID utilisateurUuid) {
         return toResponse(find(utilisateurUuid));
     }

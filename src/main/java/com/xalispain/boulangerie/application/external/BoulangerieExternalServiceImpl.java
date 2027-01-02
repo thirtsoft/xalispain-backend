@@ -1,9 +1,9 @@
 package com.xalispain.boulangerie.application.external;
 
 import com.xalispain.boulangerie.application.dto.BoulangerieResponse;
+import com.xalispain.boulangerie.application.external.dto.BoulangerieOnboardingInfo;
 import com.xalispain.boulangerie.application.service.BoulangerieService;
 import com.xalispain.boulangerie.application.service.ParametresBoulangerieService;
-import com.xalispain.onboarding.application.external.BoulangerieExternalService;
 import com.xalispain.shared.tenant.BoulangerieContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

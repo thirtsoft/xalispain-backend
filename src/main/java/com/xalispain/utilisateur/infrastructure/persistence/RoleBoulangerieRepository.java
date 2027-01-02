@@ -21,7 +21,5 @@ public interface RoleBoulangerieRepository extends JpaRepository<RoleBoulangerie
         UUID boulangerieUuid, boolean systeme
     );
 
-    boolean existsByBoulangerieUuidAndCode(
-        UUID boulangerieUuid, String code
-    );
+    boolean existsByBoulangerieUuidAndCode(UUID boulangerieUuid, String code);
 }
